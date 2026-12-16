@@ -54,9 +54,9 @@ surface and still uses the normal preview and confirmation path before deletion.
   owners, not allocated blocks; neither size field guarantees reclaimed disk
   space.
 - Sort discovered items by size descending.
-- Print progress for human-readable scans. Interactive terminals use a
-  single-line spinner summary; non-interactive output uses plain progress
-  lines suitable for logs.
+- Print progress for human-readable scans to stderr. Interactive terminals use
+  a single-line spinner summary; non-interactive output stays quiet except for
+  provider failure lines suitable for logs.
 - Print a human-readable summary, category breakdown, largest items, and next
   command suggestions after scanning.
 - On Darwin, when the home volume is tight or critical and local APFS snapshots
@@ -123,7 +123,7 @@ Flags:
 | `--no-guide` | `false` | Keep the classic cleanup audit/executor route even when active worktree pressure would open guided review. |
 | `--strip` | `false` | Remove inventoried regenerable subtrees from protected worktree units without deleting the unit, its branch, or uncommitted work. See [CATEGORY.md](CATEGORY.md#filter-semantics). |
 | `--pressure` | `false` | Select official regenerable caches younger than `--age`. The same cache-age relaxation also runs automatically when the home volume is at least 95% used. |
-| `--exclude` | empty | Repeatable path or glob under the scan roots. Hides matches from discovery, never matches ancestors, and never authorizes deletion. The JSON shape is in [JSON_SCHEMA.md](JSON_SCHEMA.md#exclusions-object). |
+| `--exclude` | empty | Repeatable path or glob under the scan roots. Hides matches from discovery, never matches ancestors, and never authorizes deletion. A configured ignore file that exists but cannot be read fails the command instead of being treated as empty. The JSON shape is in [JSON_SCHEMA.md](JSON_SCHEMA.md#exclusions-object). |
 | `--protect-path` | empty | Repeatable clean-only path under the scan roots. Protects that path and every outer owner that contains it from delete and strip; protected items stay in the plan. The JSON shape is in [JSON_SCHEMA.md](JSON_SCHEMA.md#protect_paths-object-additive-clean-only). |
 | `--apfs-snapshots` | `false` | Opt-in APFS local-snapshot thinning on macOS. Never the default clean or strip path. Receipt hints are in [JSON_SCHEMA.md](JSON_SCHEMA.md#clean-execution-receipt). |
 
@@ -574,7 +574,7 @@ Cross-category containment uses the same physical-component contract:
 | ---------- | --------------- | ------- | ------------------- |
 | `worktree` | orphaned only | `codex`, `claude`, `unknown` | Finite exact registry plus depth-4 convention fallback for directories named `worktrees`, `worktree`, `worktree-*`, `worktrees-*`, `*-worktree`, or `*-worktrees`; after a valid linked member is found, sibling checkouts under scan roots are added from that repo's `.git/worktrees/*/gitdir` files; units are validated at direct or one-level nested `.git` markers, and at two-level `<owner>/<leaf>/<checkout>/.git` only inside a registered container |
 | `node_modules` | yes | `node_modules` | `$HOME/**/node_modules`, with noisy system/media/cache directories pruned |
-| `build-cache` | yes | `build-cache` | process `$GOCACHE`, else `go env -w` file, else `UserCacheDir/go-build` (Linux `~/.cache/go-build`, Darwin `~/Library/Caches/go-build`, Windows `%LocalAppData%\go-build`); all Go cache paths require the Go-only top-level layout; a configured GOCACHE also requires the regular Go README signature, existence, and containment under requested roots; `~/.gradle/caches`, `~/.npm/_cacache`, `~/.cargo/registry`, `~/Library/Caches/Xcode` |
+| `build-cache` | yes | `build-cache` | process `$GOCACHE`, else `go env -w` file, else `UserCacheDir/go-build` (Linux `~/.cache/go-build`, Darwin `~/Library/Caches/go-build`, Windows `%LocalAppData%\go-build`); all Go cache paths require the Go-only top-level layout; a configured GOCACHE also requires the regular Go README signature, existence, and containment under requested roots; `~/.gradle/caches`, `~/.npm/_cacache`, `~/.npm/_npx`, `~/.cargo/registry`, `~/Library/Caches/Xcode`, `~/Library/Developer/Xcode/DerivedData`, `~/Library/Caches/Homebrew`, `~/Library/Caches/CocoaPods`, `~/.dartServer` |
 | `other-cache` | yes | `pip-cache` | `~/.cache/pip`, `~/.cache/uv` |
 | `agent-state` | proof-classified orphaned only; default selection waits for `--agent-state-grace` | `claude`, `cursor`, `grok` | recorded-cwd project stores and Grok session stores; `live` and `undetermined` entries are protected; classic `--age` does not apply. Locations are in [CATEGORY.md](CATEGORY.md#categories). |
 | `ai-logs` | no, requires `--risky` | `ai-logs`, `windsurf` | known Codex, Claude, and Windsurf log/cache locations |
@@ -604,9 +604,9 @@ changes #138 proof-based orphan eligibility or outranks #151 overlap hard locks.
 
 | Status | Meaning |
 | -------- | --------- |
-| `active` | `.git` exists and parent repository metadata still exists. This means linked, not recently used. |
-| `orphaned` | `.git` exists but parent repository metadata is gone. |
-| `plain-dir` | No valid worktree metadata was found, or one physical unit contained any missing/empty/malformed/directory marker. Review-only and never cleanable. |
+| `active` | `.git` points to an existing gitdir. This means linked, not recently used. |
+| `orphaned` | `.git` exists and local absence of the referenced gitdir is proven by the same volume-safe proof used for agent-state recorded cwd. |
+| `plain-dir` | No valid worktree metadata was found, a required marker was missing or invalid, or gitdir absence could not be locally verified (for example a disconnected volume). Review-only and never cleanable. |
 
 Classic cleanup excludes `active` worktrees unless `--include-active-worktrees`
 is set. `orphaned` worktrees remain eligible when age/category/tool filters
@@ -691,7 +691,10 @@ a finite exact registry; the current name is `.orca-worktree-trash`. Sidecars
 are skipped during member classification even when occupied, so they cannot
 fail-close a valid owner. Metadata I/O failures
 instead make the provider scan partial. A syntactically valid marker whose
-referenced gitdir is missing remains `orphaned`. Traversal never walks the
+referenced gitdir is missing is `orphaned` only when local absence is proven;
+unverified absence (for example a disconnected external volume) makes the unit
+review-only `plain-dir` with a gitdir reason. An error during verification
+makes the provider scan partial. Traversal never walks the
 whole `$HOME` or hidden owners unbounded.
 
 ## Scan Roots

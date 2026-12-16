@@ -48,7 +48,7 @@ snapshot rather than an age-based deletion path.
 
 | Category | Default clean | Risk | Description |
 | ---------- | --------------- | ------ | ------------- |
-| `worktree` | classic: orphaned only; guided: evidence-based | low | Temporary Git worktrees discovered under `$HOME` by worktree directory conventions (`worktrees`, `worktree-*`, `*-worktrees`, …), plus linked siblings under scan roots from an already-found member's `.git/worktrees/*/gitdir`. Validated `.git` metadata required. Classic filters exclude active worktrees unless `--include-active-worktrees` is set. Guided review admits every tool's **active** units and may recommend safe linked ones. `plain-dir` / review-only owners are never selected. `clean --strip` is a third disposition: it removes inventoried regenerable subtrees from protected units without deleting the unit. |
+| `worktree` | classic: orphaned only; guided: evidence-based | low | Temporary Git worktrees discovered under `$HOME` by worktree directory conventions (`worktrees`, `worktree-*`, `*-worktrees`, …), plus linked siblings under scan roots from an already-found member's `.git/worktrees/*/gitdir`. Validated `.git` metadata required; a missing gitdir is `orphaned` only when local absence is proven, unverified absence (for example a disconnected volume) stays review-only `plain-dir`, and a proof error is a provider error. Classic filters exclude active worktrees unless `--include-active-worktrees` is set. Guided review admits every tool's **active** units and may recommend safe linked ones. `plain-dir` / review-only owners are never selected. `clean --strip` is a third disposition: it removes inventoried regenerable subtrees from protected units without deleting the unit. |
 | `node_modules` | yes | medium | Project dependency folders under `$HOME` scan roots. They can be recreated with package managers. |
 | `build-cache` | yes | medium | Go, Xcode, Gradle, npm (`_cacache` and the `npx` cache), Cargo, Homebrew, CocoaPods, and Dart analysis caches. They are rebuildable but may slow the next build. |
 | `other-cache` | yes | low | pip and uv package caches. |
@@ -338,6 +338,7 @@ revalidation outcome.
 | `claude` | `worktree` | Path-derived source `.claude`. |
 | `claude` | `agent-state` | `~/.claude/projects` entries classified from session `cwd` metadata. |
 | `cursor` | `agent-state` | `~/.cursor/projects` entries classified from all distinct usable `workspacePath=` values in `worker.log`; any live workspace wins. |
+| `grok` | `agent-state` | `~/.grok/sessions` entries classified from the URL-encoded cwd name corroborated by every session's `prompt_context.json` `working_directory`. |
 | `unknown` | `worktree` | Generic worktree convention discovery for future or local tools; inspect `source` for the path-derived owner. |
 | `node_modules` | `node_modules` | Dependency directories under scan roots, defaulting to `$HOME`. |
 | `build-cache` | `build-cache` | Language and platform build caches. |

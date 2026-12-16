@@ -112,7 +112,7 @@ scan의 `active`는 gitdir liveness이지 process liveness가 아니다. 실행 
 lsof -u "$USER" -d cwd 2>/dev/null | awk 'NR>1 {print $NF}' | sort -u
 ```
 
-- 각 cwd를 scan inventory의 `Path` 값에 매핑한다. 매핑 단위는 **worktree
+- 각 cwd를 scan inventory의 `path` 값에 매핑한다. 매핑 단위는 **worktree
   outer owner**다. nested checkout cwd는 `clean --protect-path <nested>`로
   그 outer owner를 보호한다. `--exclude <nested>`는 owner를 숨기지 않는다.
 - process cwd는 advisory다. quiescence 증명이 아니고, CLI에 `lsof` hard

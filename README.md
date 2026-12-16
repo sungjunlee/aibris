@@ -1,6 +1,6 @@
 # aibris
 
-[![Go Version](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go)](https://go.dev/)
+[![Go Version](https://img.shields.io/badge/Go-1.26.9%2B-00ADD8?logo=go)](https://go.dev/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![CI](https://github.com/sungjunlee/aibris/actions/workflows/ci.yml/badge.svg)](https://github.com/sungjunlee/aibris/actions/workflows/ci.yml)
 [![Go Report Card](https://goreportcard.com/badge/github.com/sungjunlee/aibris)](https://goreportcard.com/report/github.com/sungjunlee/aibris)
@@ -68,18 +68,19 @@ was chosen, plus everything it kept and why. Drop `--dry-run` to run the same
 plan; aibris asks `Proceed? [y/N]` before deleting anything.
 
 When several AI worktrees are worth reviewing, `clean` opens a guided review:
-each worktree is shown as recommended, reviewable, or locked (dirty, recently
-used, or with commits no branch keeps), and you toggle what to remove.
+each worktree is shown as recommended, reviewable, or locked, and you toggle
+what to remove. Locks apply to dirty or recently used worktrees and to worktrees
+whose detached HEAD is unreachable from any local or remote-tracking branch.
 
 ## What it finds
 
 | Category | Examples | Cleaned by default |
 | --- | --- | --- |
-| AI worktrees | Codex, relay, gstack, and superpowers worktree containers, plus `$HOME` conventions such as `.tool/worktrees` | Orphaned ones; guided review recommends others from Git evidence |
+| AI worktrees | Codex, relay, gstack, superpowers, and Orca workspace worktree containers, plus `$HOME` conventions such as `.tool/worktrees` | Orphaned ones; guided review recommends others from Git evidence |
 | Agent state | Claude Code and Cursor project stores, Grok CLI session stores | Only when proven orphaned and idle for 24h |
 | AI logs | Codex, Claude Code, and Windsurf logs | Only with `--risky` |
 | Dependencies | project `node_modules` | Older than 7 days |
-| Build caches | Go, npm and npx, Gradle, Cargo, Xcode, Homebrew, CocoaPods | Older than 7 days, any age when the home volume is over 95% full |
+| Build caches | Go, npm and npx, Gradle, Cargo, Xcode, Homebrew, CocoaPods, Dart analysis caches | Older than 7 days, or any age on the home volume when it is at least 95% used |
 | Python caches | pip and uv | Same as build caches |
 
 The first three rows are agent-produced state, aibris's reason to exist. The
@@ -90,11 +91,12 @@ Category definitions are in [docs/CATEGORY.md](docs/CATEGORY.md).
 
 - **Preview, then confirm.** `--dry-run` only plans. A real `clean` asks
   before deleting; `--force` skips that prompt and nothing else.
-- **Worktrees** whose parent repository still exists are kept unless you
-  select them in guided review or pass `--include-active-worktrees`. Guided
-  review locks dirty and recently used checkouts and any whose commits no
-  branch keeps. Directories that are not valid linked worktrees are never
-  removed.
+- **Worktrees** whose `.git` file points to an existing gitdir (active
+  worktrees) are kept unless you select them in guided review or pass
+  `--include-active-worktrees`. Guided review locks dirty or recently used
+  worktrees and those whose detached HEAD is unreachable from any local or
+  remote-tracking branch. Directories that are not valid linked worktrees are
+  never removed.
 - **Agent state** is removed only when the project directory it recorded is
   gone, and only after the idle floor (`--agent-state-grace`, 24h).
 - **AI logs** need `--risky`.
@@ -131,7 +133,9 @@ aibris clean --strip                   # remove node_modules and build output in
 Hide paths from discovery with `--exclude <path-or-glob>`, a
 `~/.config/aibris/ignore` file (or `$XDG_CONFIG_HOME/aibris/ignore`), or a
 `.aibris-ignore` file at a scan root. Exclusions only hide; they never make
-something cleanable, and patterns outside the scan roots are rejected.
+something cleanable, and patterns outside the scan roots are rejected. An
+ignore file that exists but cannot be read fails the command instead of being
+treated as empty.
 
 `clean --protect-path <path>` keeps a checkout and every worktree or debris
 item that contains it.

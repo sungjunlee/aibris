@@ -221,7 +221,7 @@ item list, not as a worktree-only list.
 | `path` | string | Absolute filesystem path |
 | `size` | integer | Apparent bytes: sum of non-directory entry lengths. Sparse files count logical length. Regular hardlinks count once per (device, inode) within each target when Unix `FileInfo.Sys()` exposes `syscall.Stat_t`; Windows and unavailable identity count per path. Different targets are measured independently. Root symlinks are followed; nested symlinks count their own length without following targets. Directory metadata is excluded; unreadable entries may leave a partial estimate. Not allocated blocks or guaranteed reclaimed space. |
 | `mod_time` | string | Last modification time in RFC 3339 format. For `build-cache`, `other-cache`, and `agent-state` rows this is the newest mtime found anywhere in the tree, not the path's own mtime. |
-| `status` | string | Worktree health (`active`, `orphaned`, `plain-dir`) or empty for non-worktree items. Only scanner-validated `active` and `orphaned` worktree rows can enter cleanup safety; `plain-dir`, empty, and unknown values are review-only. |
+| `status` | string | Worktree health (`active`, `orphaned`, `plain-dir`) or empty for non-worktree items. Only scanner-validated `active` and `orphaned` worktree rows can enter cleanup safety; `plain-dir`, empty, and unknown values are review-only. A missing gitdir is `orphaned` only when local absence is proven; unverified absence yields `plain-dir`. |
 | `classification` | string | Agent-state health (`live`, `orphaned`, `undetermined`), omitted for items outside `agent-state`. Cursor project-store entries derive this from all distinct absolute `workspacePath=` values in `worker.log` that are outside `~/.cursor`; any live path wins and `orphaned` requires every usable path to be proven absent. |
 | `risk` | string | Derived cleanup risk (`low`, `medium`, `high`) |
 | `reason` | string | Short derived explanation for cleanup review |
@@ -306,6 +306,8 @@ were honored or rejected:
 
 Exclusions affect discovery only: excluded items are absent from `items` and
 `summary`, and exclusions never add targets or broaden cleanup authorization.
+An existing per-user or root ignore file that cannot be read fails the command
+before JSON output instead of being treated as empty.
 
 ### `by_category` / `by_tool` entries
 

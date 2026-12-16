@@ -18,7 +18,11 @@ Pull-request CI uses an amd64 `windows-latest` runner to:
 - accept a scan root contained by that profile while rejecting a
   sibling-prefix root and a root outside the profile;
 - verify that scan results do not escape the isolated profile;
-- exercise Windows recorded-CWD volume lookup and its fail-closed error path;
+- exercise the synthetic Windows agent-state cleanup route end to end: an
+  orphaned Claude store is selected by a dry-run plan and removed by
+  `clean --force`;
+- exercise Windows recorded-CWD volume lookup and its fail-closed error path,
+  keeping an undetermined store in place;
 - reject reusable cleanup-target identities for Windows reparse points;
 - skip catalog path-removal cache leaves that are a symlink or reparse point
   (Windows junction), preserving the leaf and referent at execution and using
@@ -240,9 +244,11 @@ The experimental Windows CI surface audits these behaviors:
 - **Claude and Cursor agent state:** the implemented `.claude\projects` and
   `.cursor\projects` fixtures exercise recorded-CWD parsing and classification.
   Missing, unreadable, malformed, volume-ambiguous, or otherwise unverifiable
-  evidence stays `undetermined` and is not cleaned. The normal cleanup path
-  requires a fresh orphaned classification before mutation, but native CI does
-  not separately exercise that end-to-end mutation route.
+  evidence stays `undetermined` and is not cleaned. Native CI also exercises
+  the end-to-end cleanup mutation route with the synthetic Claude orphan
+  fixture: the dry-run plan selects the orphaned store, and `clean --force`
+  removes it. A separate synthetic volume-ambiguity fixture confirms that an
+  `undetermined` store stays in place under `clean --force`.
 - **Cached cleanup evidence:** Windows file identity is checked again before
   reuse. Reparse-point targets do not receive a reusable cache identity, so an
   identity lookup error cannot authorize deletion.
@@ -252,16 +258,18 @@ vetted on Windows, and its bounded registered-container, convention-discovery,
 and Git-metadata rules are covered by the full cross-platform test suite on
 Linux and macOS. Native Windows CI does not currently create real vendor
 worktrees or claim that their on-disk layouts match those fixtures. Where a
-candidate is found, it still needs valid direct or one-level nested Git
-worktree metadata; active worktrees stay protected, orphaned worktrees are
-reviewable cleanup candidates, and `plain-dir` entries are never cleaned.
+candidate is found, it needs valid Git worktree metadata directly or one level
+down. Registered containers also allow metadata two levels down. Active
+worktrees are protected by default. Orphaned worktrees require
+locally proven gitdir absence before they become reviewable cleanup candidates,
+and `plain-dir` entries are never cleaned.
 
-## Reproducing unaudited scenarios
+## Reproducing synthetic scenarios
 
 Issue [#550](https://github.com/sungjunlee/aibris/issues/550) provides isolated
 reproduction fixtures for Windows-specific scenarios. Native CI runs these
-synthetic fixtures, but they do not establish real vendor layouts or
-end-to-end cleanup mutation assurance:
+synthetic fixtures. They do not establish real vendor layouts; the agent-state
+cleanup fixture exercises actual deletion only inside its synthetic profile:
 
 1. **Synthetic Git linked worktrees:** `test/windows_worktree_fixtures_test.go`
    creates `.git` pointer files and `gitdir` references using Windows absolute

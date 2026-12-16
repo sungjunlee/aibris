@@ -94,7 +94,7 @@ docs/                 user documentation, spec, and design notes
 ## Commands
 
 ```bash
-make build       # go build -o aibris .
+make build       # go build -ldflags="$(LDFLAGS)" -o aibris .
 make check       # gofmt, go mod tidy -diff, vet, staticcheck, govulncheck, shellcheck
 make test        # root and tools/perfharness module tests
 make test-race   # both modules with the race detector
@@ -119,8 +119,8 @@ These hold for every change. Breaking one is a bug even if tests pass.
   Executors re-check identity, age, Git state, agent-state classification,
   and overlap right before mutating, and refuse on drift or incomplete
   activity evidence. Orphaned worktrees need fresh unchanged member/regular
-  `.git` marker evidence, including still-missing gitdirs; symlinked markers
-  cannot authorize removal. Prepared typed evidence stays attached to the
+  `.git` marker evidence, including still-missing gitdirs whose local absence
+  is proven; symlinked markers cannot authorize removal. Prepared typed evidence stays attached to the
   selected target through execution and receipt projection. Guided review and
   active-unit mutation barriers incrementally refresh session activity, reusing
   only unchanged path/mtime/size records. Each selected member keeps its
@@ -136,8 +136,8 @@ These hold for every change. Breaking one is a bug even if tests pass.
   `--force` skips only the prompt, never a safety check. `--interactive`
   confirms per item. All prompts share the run's stdin line reader, created in
   `cmd`; cancellation stops the run and permanently disables that reader.
-- **Defaults:** classic `--age` is `7d` (caches on a home volume over 95% full
-  relax it); AI logs need `--risky`; active worktrees need explicit selection;
+- **Defaults:** classic `--age` is `7d` (caches on a home volume at least 95%
+  used relax it); AI logs need `--risky`; active worktrees need explicit selection;
   orphaned agent state ignores `--age` and waits for `--agent-state-grace`
   (24h).
 - **`--exclude` only hides** from discovery and never matches ancestors.
@@ -227,8 +227,11 @@ provider reports `codex` for every tool).
 - Missing, empty, malformed, or directory markers produce a review-only
   `plain-dir` with an explicit reason; I/O failures are provider errors.
 - `.git` `gitdir:` decides `active` vs `orphaned`; a missing gitdir is
-  `orphaned`. `plain-dir`, empty, and unknown statuses are never cleanup
-  candidates regardless of flags.
+  `orphaned` only when its local absence is proven like an agent cwd
+  (a disconnected volume or unverifiable absence stays review-only
+  `plain-dir`). A proof error is a provider error, not `plain-dir`.
+  `plain-dir`, empty, and unknown statuses are never cleanup candidates
+  regardless of flags.
 - An explicit `--root` is a hard boundary. Extra Codex homes are added only to
   the default `$HOME` scan; an explicit root that excludes them gets a
   one-line diagnostic.

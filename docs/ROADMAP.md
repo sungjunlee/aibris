@@ -9,10 +9,11 @@ are cut only after the relevant behavior is dogfooded and explicitly approved.
 
 ## Current unreleased work
 
-As of 2026-10-09, the latest tagged release is v0.16.0 (2026-10-09), which
+As of 2026-12-16, the latest tagged release is v0.16.0 (2026-10-09), which
 shows a Go build cache rejected by its layout check, with the reason, instead
-of omitting it. No changes are integrated after that tag yet. Tagged history is
-recorded in [CHANGELOG.md](../CHANGELOG.md); current behavior is specified in
+of omitting it. Changes integrated after that tag are tracked under
+`[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md), which also records tagged
+history; current behavior is specified in
 [SPEC.md](SPEC.md), [JSON_SCHEMA.md](JSON_SCHEMA.md), [INSTALL.md](INSTALL.md),
 and [WINDOWS.md](WINDOWS.md).
 

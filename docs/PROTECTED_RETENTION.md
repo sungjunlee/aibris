@@ -109,8 +109,9 @@ affecting debris results or cleanup authorization.
 
 ## Absolute exclusions and blocked stores
 
-Installed content is not debris or retention content. At minimum, the binary
-exclusion registry contains:
+Installed content is not debris or retention content. At minimum, these
+installed-content locations remain absent from every provider, ordinary
+inventory, and retention projection:
 
 - `~/.codex/packages`
 - `~/.codex/computer-use`
@@ -118,9 +119,8 @@ exclusion registry contains:
 - `~/.claude/skills`
 - `~/.cursor/extensions`
 
-Known installed content such as `~/.claude/plugins` remains excluded as well.
-Excluded paths are absent from every provider, ordinary inventory, and
-retention projection. Codex SQLite and Cursor `ai-tracking` are not inventory
+Known installed content such as `~/.claude/plugins` is likewise not targeted
+by any provider. Codex SQLite and Cursor `ai-tracking` are not inventory
 stores; they remain out of scope until separate contracts provide
 producer-versioned identity and a complete database-family registry.
 
