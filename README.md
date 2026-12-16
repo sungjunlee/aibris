@@ -91,11 +91,12 @@ Category definitions are in [docs/CATEGORY.md](docs/CATEGORY.md).
 
 - **Preview, then confirm.** `--dry-run` only plans. A real `clean` asks
   before deleting; `--force` skips that prompt and nothing else.
-- **Worktrees** whose parent repository still exists are kept unless you
-  select them in guided review or pass `--include-active-worktrees`. Guided
-  review locks dirty and recently used checkouts and any whose commits no
-  branch keeps. Directories that are not valid linked worktrees are never
-  removed.
+- **Worktrees** whose `.git` file points to an existing gitdir (active
+  worktrees) are kept unless you select them in guided review or pass
+  `--include-active-worktrees`. Guided review locks dirty or recently used
+  worktrees and those whose detached HEAD is unreachable from any local or
+  remote-tracking branch. Directories that are not valid linked worktrees are
+  never removed.
 - **Agent state** is removed only when the project directory it recorded is
   gone, and only after the idle floor (`--agent-state-grace`, 24h).
 - **AI logs** need `--risky`.
