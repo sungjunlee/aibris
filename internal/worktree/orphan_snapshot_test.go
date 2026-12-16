@@ -58,6 +58,34 @@ func TestOrphanedSnapshotSupportedOwnerLayouts(t *testing.T) {
 	}
 }
 
+func TestOrphanedSnapshotRefusesUnverifiedGitdirAbsence(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	owner := filepath.Join(home, ".codex", "worktrees", "owner")
+	if err := os.MkdirAll(owner, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitdir := filepath.Join(
+		filepath.VolumeName(home)+string(filepath.Separator),
+		"aibris-test-offline-volume",
+		"repo",
+		".git",
+		"worktrees",
+		"owner",
+	)
+	if err := os.WriteFile(filepath.Join(owner, ".git"), []byte("gitdir: "+gitdir+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := CaptureOrphanedWorktreeSnapshot(context.Background(), owner)
+	if !errors.Is(err, ErrWorktreeEvidenceChanged) {
+		t.Fatalf("snapshot error = %v; want %v", err, ErrWorktreeEvidenceChanged)
+	}
+	if !strings.Contains(err.Error(), "plain-dir") {
+		t.Fatalf("snapshot error = %v; want unverified absence classified review-only plain-dir", err)
+	}
+}
+
 func TestOrphanedSnapshotFailsClosedWithoutEvidence(t *testing.T) {
 	home := t.TempDir()
 	testutil.SetHome(t, home)

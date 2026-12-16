@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/sungjunlee/aibris/internal/adapter"
@@ -172,6 +173,36 @@ func TestScanWithOptions_UnreadableIgnoreFileFailsScan(t *testing.T) {
 	}
 	if result != nil {
 		t.Errorf("result = %+v; want nil so no unfiltered inventory reaches cleanup", result)
+	}
+}
+
+func TestScanWithOptions_UnreadableUserIgnoreFileFailsScanWithFlagExclusions(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	resolvedHome, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New([]adapter.DebrisProvider{excludeTestProvider(resolvedHome)})
+	unreadable := exclude.UserIgnoreFile()
+	if err := os.MkdirAll(unreadable, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := s.ScanWithOptions(context.Background(), types.ScanOptions{
+		Roots:    []string{home},
+		Excludes: []string{filepath.Join(resolvedHome, "work", "hidden-flag")},
+	})
+	if err == nil {
+		t.Fatalf("scan with unreadable user ignore file and flag exclusion succeeded with %d items; want error",
+			result.TotalCount)
+	}
+	if result != nil {
+		t.Errorf("result = %+v; want nil so no unfiltered inventory reaches cleanup", result)
+	}
+	if !strings.Contains(err.Error(), unreadable) {
+		t.Errorf("error = %q; want unreadable user ignore file %s named", err, unreadable)
 	}
 }
 

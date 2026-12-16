@@ -397,6 +397,38 @@ func TestIgnoreFilePatterns_UnreadableFileIsAnError(t *testing.T) {
 	}
 }
 
+func TestIgnoreFilePatterns_UnreadableRootFileDoesNotReturnPartialPatterns(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	root := filepath.Join(home, "root")
+	if err := os.MkdirAll(root, 0755); err != nil {
+		t.Fatal(err)
+	}
+	userIgnore := UserIgnoreFile()
+	if err := os.MkdirAll(filepath.Dir(userIgnore), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(userIgnore, []byte("~/private\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	rootIgnore := RootIgnoreFile(root)
+	if err := os.MkdirAll(rootIgnore, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	patterns, err := IgnoreFilePatterns([]string{root})
+	if err == nil {
+		t.Fatalf("patterns = %+v, err = nil; want error for unreadable %s", patterns, rootIgnore)
+	}
+	if !strings.Contains(err.Error(), rootIgnore) {
+		t.Errorf("error %q does not name unreadable root ignore file %s", err, rootIgnore)
+	}
+	if patterns != nil {
+		t.Errorf("patterns = %+v; want none alongside error even after reading user ignore file", patterns)
+	}
+}
+
 func TestIgnoreFilePatterns_PermissionDeniedIsAnError(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX file modes do not deny reads on Windows")

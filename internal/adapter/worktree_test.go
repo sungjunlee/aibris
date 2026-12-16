@@ -227,6 +227,44 @@ func TestWorktreeAdapter_UnverifiedGitdirAbsence(t *testing.T) {
 	}
 }
 
+func TestWorktreeAdapter_GitdirAbsenceProofErrorIsProviderError(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	owner := filepath.Join(home, ".codex", "worktrees", "session")
+	mount := filepath.Join(home, "mounted-workspace")
+	if err := os.MkdirAll(owner, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(mount, 0755); err != nil {
+		t.Fatal(err)
+	}
+	gitdir := filepath.Join(mount, "repo", ".git", "worktrees", "session")
+	if err := os.WriteFile(filepath.Join(owner, ".git"), []byte("gitdir: "+gitdir+"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	originalVolumeID := recordedCWDVolumeID
+	recordedCWDVolumeID = func(path string, info os.FileInfo) (string, error) {
+		if path == mount {
+			return "", errors.New("volume lookup unavailable")
+		}
+		return originalVolumeID(path, info)
+	}
+	t.Cleanup(func() { recordedCWDVolumeID = originalVolumeID })
+
+	results, err := NewWorktreeAdapter().Scan(context.Background(), types.ScanOptions{})
+	if err == nil {
+		t.Fatalf("scan succeeded with failed gitdir absence proof: %+v", results)
+	}
+	if !strings.Contains(err.Error(), "verifying gitdir absence") {
+		t.Fatalf("scan error = %v; want gitdir absence proof error", err)
+	}
+	if err := RequireOrphanedWorktreeOwner(context.Background(), owner); err == nil ||
+		!strings.Contains(err.Error(), "verifying gitdir absence") {
+		t.Fatalf("revalidation error = %v; want gitdir absence proof error", err)
+	}
+}
+
 // --- Claude patterns (known source) ---
 
 func TestWorktreeAdapter_ClaudeStyle_Active(t *testing.T) {
