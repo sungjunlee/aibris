@@ -1,6 +1,6 @@
 # aibris
 
-[![Go Version](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go)](https://go.dev/)
+[![Go Version](https://img.shields.io/badge/Go-1.26.9%2B-00ADD8?logo=go)](https://go.dev/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![CI](https://github.com/sungjunlee/aibris/actions/workflows/ci.yml/badge.svg)](https://github.com/sungjunlee/aibris/actions/workflows/ci.yml)
 [![Go Report Card](https://goreportcard.com/badge/github.com/sungjunlee/aibris)](https://goreportcard.com/report/github.com/sungjunlee/aibris)
@@ -69,17 +69,17 @@ plan; aibris asks `Proceed? [y/N]` before deleting anything.
 
 When several AI worktrees are worth reviewing, `clean` opens a guided review:
 each worktree is shown as recommended, reviewable, or locked (dirty, recently
-used, or with commits no branch keeps), and you toggle what to remove.
+used, or on a detached commit no named ref keeps), and you toggle what to remove.
 
 ## What it finds
 
 | Category | Examples | Cleaned by default |
 | --- | --- | --- |
-| AI worktrees | Codex, relay, gstack, and superpowers worktree containers, plus `$HOME` conventions such as `.tool/worktrees` | Orphaned ones; guided review recommends others from Git evidence |
+| AI worktrees | Codex, relay, gstack, superpowers, and Orca workspace worktree containers, plus `$HOME` conventions such as `.tool/worktrees` | Orphaned ones; guided review recommends others from Git evidence |
 | Agent state | Claude Code and Cursor project stores, Grok CLI session stores | Only when proven orphaned and idle for 24h |
 | AI logs | Codex, Claude Code, and Windsurf logs | Only with `--risky` |
 | Dependencies | project `node_modules` | Older than 7 days |
-| Build caches | Go, npm and npx, Gradle, Cargo, Xcode, Homebrew, CocoaPods | Older than 7 days, any age when the home volume is over 95% full |
+| Build caches | Go, npm and npx, Gradle, Cargo, Xcode, Homebrew, CocoaPods, Dart analysis caches | Older than 7 days, any age when the home volume is at least 95% used |
 | Python caches | pip and uv | Same as build caches |
 
 The first three rows are agent-produced state, aibris's reason to exist. The
@@ -131,7 +131,9 @@ aibris clean --strip                   # remove node_modules and build output in
 Hide paths from discovery with `--exclude <path-or-glob>`, a
 `~/.config/aibris/ignore` file (or `$XDG_CONFIG_HOME/aibris/ignore`), or a
 `.aibris-ignore` file at a scan root. Exclusions only hide; they never make
-something cleanable, and patterns outside the scan roots are rejected.
+something cleanable, and patterns outside the scan roots are rejected. An
+ignore file that exists but cannot be read fails the command instead of being
+treated as empty.
 
 `clean --protect-path <path>` keeps a checkout and every worktree or debris
 item that contains it.

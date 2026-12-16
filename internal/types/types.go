@@ -58,7 +58,7 @@ func (c Category) IsRisky() bool {
 type WorktreeStatus string
 
 const (
-	WorktreeOrphaned WorktreeStatus = "orphaned"  // .git file exists but parent repo is gone
+	WorktreeOrphaned WorktreeStatus = "orphaned"  // .git file exists and parent repo absence is proven
 	WorktreeActive   WorktreeStatus = "active"    // .git file exists and parent repo is alive
 	WorktreePlain    WorktreeStatus = "plain-dir" // no .git file (plain directory)
 )
