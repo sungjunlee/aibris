@@ -78,7 +78,7 @@ func createWorktreeGit(t *testing.T, worktreePath, home, name string) {
 
 func createOrphanedWorktreeGit(t *testing.T, worktreePath, name string) {
 	t.Helper()
-	content := "gitdir: /nonexistent/aibris/.git/worktrees/" + name + "\n"
+	content := "gitdir: " + filepath.Join(t.TempDir(), "gone", ".git", "worktrees", name) + "\n"
 	os.WriteFile(filepath.Join(worktreePath, ".git"), []byte(content), 0644)
 }
 

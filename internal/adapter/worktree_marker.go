@@ -12,8 +12,8 @@ import (
 )
 
 // This file is the marker-inspection cluster for worktree units: a readable
-// "gitdir:" pointer maps to active/orphaned, a missing, empty, malformed, or
-// directory marker maps to a review-only plain-dir reason, and I/O failures
+// "gitdir:" pointer maps to active/orphaned only with sufficient evidence.
+// Unverifiable absence and invalid markers are review-only, and I/O failures
 // surface as provider errors (partial scan). It never classifies a unit as a
 // clean candidate; aggregation and cleanup policy stay in scanEntry.
 
@@ -92,6 +92,18 @@ func inspectWorktreeMarker(ctx context.Context, gitFilePath string) (worktreeMar
 		gitdirPath = filepath.Join(filepath.Dir(gitFilePath), gitdirPath)
 	}
 	if _, err := os.Stat(gitdirPath); os.IsNotExist(err) {
+		// A disconnected volume can also yield ENOENT. Require the same
+		// local absence evidence as an orphaned agent project.
+		proven, _, proofErr := recordedCWDAbsenceProven(gitdirPath)
+		if proofErr != nil {
+			return worktreeMarkerInspection{}, fmt.Errorf("verifying gitdir absence %q from %q: %w", gitdirPath, gitFilePath, proofErr)
+		}
+		if !proven {
+			return worktreeMarkerInspection{
+				state:  worktreeMarkerInvalid,
+				reason: "gitdir absence could not be verified",
+			}, nil
+		}
 		return worktreeMarkerInspection{
 			state:  worktreeMarkerValid,
 			status: types.WorktreeOrphaned,

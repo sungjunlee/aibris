@@ -169,7 +169,7 @@ func TestWorktreeAdapter_CodexStyle_Orphaned(t *testing.T) {
 	worktreeHash := filepath.Join(home, ".codex", "worktrees", "orphaned123")
 	worktreeProject := filepath.Join(worktreeHash, "my-project")
 	os.MkdirAll(worktreeProject, 0755)
-	content := "gitdir: /nonexistent/path/.git/worktrees/orphaned123\n"
+	content := "gitdir: " + filepath.Join(home, "gone", ".git", "worktrees", "orphaned123") + "\n"
 	os.WriteFile(filepath.Join(worktreeProject, ".git"), []byte(content), 0644)
 	os.WriteFile(filepath.Join(worktreeProject, "old.go"), []byte("package main"), 0644)
 
@@ -184,6 +184,46 @@ func TestWorktreeAdapter_CodexStyle_Orphaned(t *testing.T) {
 	r := results[0]
 	if r.Status != types.WorktreeOrphaned {
 		t.Errorf("Status = %q; want orphaned", r.Status)
+	}
+}
+
+func TestWorktreeAdapter_UnverifiedGitdirAbsence(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	owner := filepath.Join(home, ".codex", "worktrees", "session")
+	mount := filepath.Join(home, "mounted-workspace")
+	if err := os.MkdirAll(owner, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(mount, 0755); err != nil {
+		t.Fatal(err)
+	}
+	originalVolumeID := recordedCWDVolumeID
+	recordedCWDVolumeID = func(path string, info os.FileInfo) (string, error) {
+		if path == mount {
+			return "test-volume", nil
+		}
+		return originalVolumeID(path, info)
+	}
+	t.Cleanup(func() { recordedCWDVolumeID = originalVolumeID })
+
+	root := filepath.VolumeName(home) + string(filepath.Separator)
+	for _, ancestor := range []string{filepath.Join(root, "aibris-test-offline-volume"), mount} {
+		gitdir := filepath.Join(ancestor, "repo", ".git", "worktrees", "session")
+		if err := os.WriteFile(filepath.Join(owner, ".git"), []byte("gitdir: "+gitdir+"\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		ctx := context.Background()
+		results, err := NewWorktreeAdapter().Scan(ctx, types.ScanOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(results) != 1 || results[0].Status != types.WorktreePlain || !strings.Contains(results[0].Reason, "gitdir") {
+			t.Fatalf("gitdir %q: got %+v, want review-only plain-dir with gitdir reason", gitdir, results)
+		}
+		if err := RequireOrphanedWorktreeOwner(ctx, owner); err == nil {
+			t.Fatalf("revalidation accepted unverified gitdir absence for %q", gitdir)
+		}
 	}
 }
 
@@ -415,7 +455,7 @@ func TestWorktreeAdapter_Generic_Orphaned(t *testing.T) {
 	// ~/some-project/worktrees/stale-session/.git → broken parent
 	worktreeDir := filepath.Join(home, "some-project", "worktrees", "stale-session")
 	os.MkdirAll(worktreeDir, 0755)
-	content := "gitdir: /tmp/gone/.git/worktrees/stale-session\n"
+	content := "gitdir: " + filepath.Join(t.TempDir(), "gone", ".git", "worktrees", "stale-session") + "\n"
 	os.WriteFile(filepath.Join(worktreeDir, ".git"), []byte(content), 0644)
 	os.WriteFile(filepath.Join(worktreeDir, "old.md"), []byte("done"), 0644)
 
