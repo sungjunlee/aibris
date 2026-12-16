@@ -478,6 +478,40 @@ func TestCleanCmd_UnreadableIgnoreFileRefusesCachedPlan(t *testing.T) {
 	}
 }
 
+func TestPersistentExclusionsConfigured_UnreadableIgnoreFilesForceRescan(t *testing.T) {
+	cases := []struct {
+		name string
+		path func(home, root string) string
+	}{
+		{name: "user ignore file", path: func(home, _ string) string {
+			return filepath.Join(home, ".config", "aibris", "ignore")
+		}},
+		{name: "root ignore file", path: func(_, root string) string {
+			return filepath.Join(root, ".aibris-ignore")
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			testutil.SetHome(t, home)
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+			root := filepath.Join(home, "workspace")
+			if err := os.MkdirAll(root, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if persistentExclusionsConfigured([]string{root}) {
+				t.Fatal("missing ignore files reported persistent exclusions")
+			}
+			if err := os.MkdirAll(tc.path(home, root), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if !persistentExclusionsConfigured([]string{root}) {
+				t.Fatal("unreadable ignore file must force a live scan")
+			}
+		})
+	}
+}
+
 func cleanNodeModulesJSONPlan(t *testing.T, workspace string) cleanJSONPlan {
 	t.Helper()
 	resetCleanFlags()

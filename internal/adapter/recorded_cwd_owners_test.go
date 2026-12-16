@@ -125,6 +125,39 @@ func TestClassifyRecordedCWDs_OrphanedCWD(t *testing.T) {
 	}
 }
 
+func TestClassifyRecordedCWDs_NoCWDsAndMixedPresence(t *testing.T) {
+	t.Run("no recorded cwds", func(t *testing.T) {
+		home := t.TempDir()
+		testutil.SetHome(t, home)
+
+		classification, err := ClassifyRecordedCWDs(context.Background(), nil, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if classification != types.EntryClassUndetermined {
+			t.Fatalf("Classification = %q; want undetermined without recorded cwds", classification)
+		}
+	})
+
+	t.Run("live wins over missing", func(t *testing.T) {
+		home := t.TempDir()
+		testutil.SetHome(t, home)
+
+		liveCWD := filepath.Join(home, "workspace", "live-project")
+		if err := os.MkdirAll(liveCWD, 0755); err != nil {
+			t.Fatal(err)
+		}
+		missingCWD := filepath.Join(home, "workspace", "removed-project")
+		classification, err := ClassifyRecordedCWDs(context.Background(), []string{missingCWD, liveCWD}, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if classification != types.EntryClassLive {
+			t.Fatalf("Classification = %q; want live when any recorded cwd exists", classification)
+		}
+	})
+}
+
 func TestClassifyRecordedCWDs_IncompleteEvidence(t *testing.T) {
 	home := t.TempDir()
 	testutil.SetHome(t, home)

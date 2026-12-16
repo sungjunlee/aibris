@@ -66,6 +66,21 @@ func TestSkillJSONWorkflowContract(t *testing.T) {
 	assertPreviewExecutePairs(t, "APFS", apfsCommands)
 }
 
+func TestSkillMDUsesLowercasePathFieldForInventoryLookup(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile(filepath.Join("..", "skills", "aibris", "SKILL.md"))
+	if err != nil {
+		t.Fatalf("read skill: %v", err)
+	}
+	text := string(raw)
+	if !strings.Contains(text, "scan inventory의 `path` 값에 매핑한다.") {
+		t.Error("SKILL.md live-cwd mapping must name the lowercase path JSON field")
+	}
+	if strings.Contains(text, "scan inventory의 `Path`") {
+		t.Error("SKILL.md must not document a Path JSON field for scan inventory")
+	}
+}
+
 func hasCLIFlag(command, flag string) bool {
 	for _, field := range strings.Fields(command) {
 		if field == flag {
