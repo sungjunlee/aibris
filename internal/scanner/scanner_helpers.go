@@ -16,15 +16,20 @@ import (
 // applyUserExclusions removes discovered items covered by user exclusion
 // patterns (--exclude flags, the per-user ignore file, and repo-local
 // .aibris-ignore files under the scan roots). Exclusions affect discovery
-// only; they never broaden deletion authority.
-func applyUserExclusions(result *types.ScanResult, opts types.ScanOptions) {
+// only; they never broaden deletion authority. An unreadable ignore file fails
+// the scan rather than silently dropping its exclusions.
+func applyUserExclusions(result *types.ScanResult, opts types.ScanOptions) error {
 	patterns := make([]exclude.Pattern, 0, len(opts.Excludes))
 	for _, raw := range opts.Excludes {
 		patterns = append(patterns, exclude.Pattern{Raw: raw, Source: types.ExcludeSourceFlag})
 	}
-	patterns = append(patterns, exclude.IgnoreFilePatterns(opts.Roots)...)
+	filePatterns, err := exclude.IgnoreFilePatterns(opts.Roots)
+	if err != nil {
+		return err
+	}
+	patterns = append(patterns, filePatterns...)
 	if len(patterns) == 0 {
-		return
+		return nil
 	}
 	matcher := exclude.New(patterns, opts.Roots)
 	kept := result.Worktrees[:0]
@@ -38,6 +43,7 @@ func applyUserExclusions(result *types.ScanResult, opts types.ScanOptions) {
 	result.Worktrees = kept
 	result.ExcludedScopes = matcher.Scopes()
 	result.RejectedExcludes = matcher.Rejected()
+	return nil
 }
 
 // scanRetention inventories protected-content stores after the debris scan.

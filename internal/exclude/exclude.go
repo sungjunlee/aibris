@@ -4,6 +4,8 @@
 package exclude
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -304,28 +306,36 @@ func RootIgnoreFile(root string) string {
 // IgnoreFilePatterns reads persistent exclusion patterns from the per-user
 // ignore file and from a .aibris-ignore file directly under each scan root.
 // Each non-empty, non-comment line is one pattern; missing files contribute
-// nothing.
-func IgnoreFilePatterns(roots []string) []Pattern {
+// nothing. Any other read failure is returned: dropping an exclusion the user
+// configured would make the hidden paths cleanup candidates again.
+func IgnoreFilePatterns(roots []string) ([]Pattern, error) {
 	files := []string{UserIgnoreFile()}
 	for _, root := range roots {
 		files = append(files, RootIgnoreFile(root))
 	}
 	var patterns []Pattern
 	for _, file := range files {
-		for _, raw := range readIgnoreFile(file) {
+		raws, err := readIgnoreFile(file)
+		if err != nil {
+			return nil, err
+		}
+		for _, raw := range raws {
 			patterns = append(patterns, Pattern{Raw: raw, Source: types.ExcludeSourceIgnoreFile})
 		}
 	}
-	return patterns
+	return patterns, nil
 }
 
-func readIgnoreFile(path string) []string {
+func readIgnoreFile(path string) ([]string, error) {
 	if path == "" {
-		return nil
+		return nil, nil
 	}
 	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("reading ignore file %s: %w", path, err)
 	}
 	var lines []string
 	for _, line := range strings.Split(string(data), "\n") {
@@ -335,5 +345,5 @@ func readIgnoreFile(path string) []string {
 		}
 		lines = append(lines, line)
 	}
-	return lines
+	return lines, nil
 }

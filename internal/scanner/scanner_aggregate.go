@@ -98,7 +98,9 @@ func (s *Scanner) aggregateProviderResults(
 		return nil, err
 	}
 
-	applyUserExclusions(result, opts)
+	if err := applyUserExclusions(result, opts); err != nil {
+		return nil, err
+	}
 	fillInventoryTotals(result, catByTool)
 
 	sort.Slice(result.Worktrees, func(i, j int) bool {
