@@ -4,8 +4,11 @@ package test
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -207,78 +210,62 @@ func TestWindowsCursorAgentStateFixture(t *testing.T) {
 	}
 }
 
-// TestWindowsAgentStateCleanupEndToEndUnaudited documents that Windows CI
-// currently exercises agent-state classification but does NOT separately verify
-// the end-to-end cleanup mutation route.
+// TestWindowsAgentStateCleanupEndToEndUnaudited exercises the Windows
+// agent-state cleanup mutation route end to end: an orphaned Claude store is
+// classified, selected by a dry-run plan, and removed by clean --force. The
+// name is kept because CI selects this test by name.
 func TestWindowsAgentStateCleanupEndToEndUnaudited(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "profile")
 	claudeProjectsBase := filepath.Join(home, ".claude", "projects")
 
-	// Create orphaned agent-state fixture
 	orphanedCWD := filepath.Join(home, "workspace", "cleanup-target")
 	orphanedSessionDir := filepath.Join(claudeProjectsBase, "cleanup-entry")
-	if err := os.MkdirAll(orphanedSessionDir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	orphanedSessionPath := filepath.Join(orphanedSessionDir, "session.jsonl")
-	orphanedSessionLine := map[string]interface{}{
-		"type":    "session",
-		"message": "private transcript content must not be parsed",
-		"cwd":     orphanedCWD,
-	}
-	orphanedSessionBytes, err := json.Marshal(orphanedSessionLine)
-	if err != nil {
-		t.Fatal(err)
-	}
-	orphanedSessionContent := string(orphanedSessionBytes) + "\n"
-	if err := os.WriteFile(orphanedSessionPath, []byte(orphanedSessionContent), 0644); err != nil {
-		t.Fatal(err)
+	writeWindowsClaudeSession(t, orphanedSessionDir, orphanedCWD)
+
+	if got := windowsAgentStateClassification(t, home, "cleanup-entry"); got != "orphaned" {
+		t.Fatalf("cleanup-entry classification = %q; want 'orphaned'", got)
 	}
 
-	// Verify scan discovers and classifies as orphaned
-	scanResult := runCLIContract(t, home, nil, "scan", "--json")
-	if scanResult.ExitCode != 0 {
-		t.Fatalf("scan exit = %d\nstdout:\n%s\nstderr:\n%s",
-			scanResult.ExitCode, scanResult.Stdout, scanResult.Stderr)
+	plan := runCLIContract(t, home, nil, windowsAgentStateCleanArgs("--dry-run", "--json", "--include-paths")...)
+	if plan.ExitCode != 0 {
+		t.Fatalf("clean dry-run exit = %d\nstdout:\n%s\nstderr:\n%s", plan.ExitCode, plan.Stdout, plan.Stderr)
 	}
-
-	var scan struct {
-		Items []struct {
-			ID             string `json:"id"`
-			Classification string `json:"classification"`
-		} `json:"items"`
+	var planOutput struct {
+		Rows []struct {
+			Decision    string   `json:"decision"`
+			Path        *string  `json:"path"`
+			ReasonCodes []string `json:"reason_codes"`
+		} `json:"rows"`
 	}
-	if err := json.Unmarshal([]byte(scanResult.Stdout), &scan); err != nil {
-		t.Fatalf("decode scan JSON: %v", err)
+	if err := json.Unmarshal([]byte(plan.Stdout), &planOutput); err != nil {
+		t.Fatalf("decode clean plan JSON: %v\nstdout:\n%s", err, plan.Stdout)
 	}
-
-	orphanedFound := false
-	for _, entry := range scan.Items {
-		if entry.ID == "cleanup-entry" {
-			orphanedFound = true
-			if entry.Classification != "orphaned" {
-				t.Errorf("cleanup-entry classification = %q; want 'orphaned'", entry.Classification)
+	selected := false
+	for _, row := range planOutput.Rows {
+		if row.Path != nil && strings.EqualFold(filepath.Clean(*row.Path), filepath.Clean(orphanedSessionDir)) {
+			selected = row.Decision == "selected" && slices.Contains(row.ReasonCodes, "agent_state_orphaned")
+			if !selected {
+				t.Fatalf("dry-run row for orphaned store = %+v; want selected agent_state_orphaned", row)
 			}
-			break
 		}
 	}
-	if !orphanedFound {
-		t.Fatalf("scan did not discover orphaned cleanup-entry fixture:\n%s", scanResult.Stdout)
+	if !selected {
+		t.Fatalf("dry-run plan has no row for %s\nstdout:\n%s", orphanedSessionDir, plan.Stdout)
+	}
+	if _, err := os.Stat(orphanedSessionDir); err != nil {
+		t.Fatalf("dry-run mutated the orphaned store: %v", err)
 	}
 
-	// Document that this test does NOT exercise actual cleanup
-	t.Log("Classification verified: 'orphaned'")
-	t.Log("End-to-end cleanup mutation (clean --force, file deletion verification) is UNAUDITED on Windows")
-	t.Log("Cleanup safety requires fresh classification before mutation; Windows CI does not separately exercise that route")
-
-	// Optional: verify --dry-run does NOT error, but do NOT verify mutation
-	dryRunResult := runCLIContract(t, home, nil, "clean", "--dry-run", "--force", "--age=0s")
-	if dryRunResult.ExitCode != 0 {
-		t.Logf("clean --dry-run exit = %d (non-zero acceptable if no eligible targets due to --agent-state-grace)", dryRunResult.ExitCode)
-		t.Logf("stdout:\n%s", dryRunResult.Stdout)
-		t.Logf("stderr:\n%s", dryRunResult.Stderr)
-	} else {
-		t.Logf("clean --dry-run succeeded; actual mutation path remains UNAUDITED")
+	clean := runCLIContract(t, home, nil, windowsAgentStateCleanArgs("--force")...)
+	if clean.ExitCode != 0 {
+		t.Fatalf("clean --force exit = %d\nstdout:\n%s\nstderr:\n%s", clean.ExitCode, clean.Stdout, clean.Stderr)
+	}
+	if _, err := os.Lstat(orphanedSessionDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("orphaned store still present after clean --force (lstat err = %v)\nstdout:\n%s\nstderr:\n%s",
+			err, clean.Stdout, clean.Stderr)
+	}
+	if _, err := os.Stat(claudeProjectsBase); err != nil {
+		t.Fatalf("clean removed the Claude projects container: %v", err)
 	}
 }
 
@@ -288,52 +275,71 @@ func TestWindowsRecordedCWDVolumeAmbiguity(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "profile")
 	claudeProjectsBase := filepath.Join(home, ".claude", "projects")
 
-	// Create agent-state with synthetic unverifiable path (e.g. network share)
-	// Real verification would fail volume lookup; synthetic fixture stays undetermined
+	// A network-share cwd cannot be proven absent on a local volume.
 	ambiguousCWD := `\\network-share\workspace\project`
 	ambiguousSessionDir := filepath.Join(claudeProjectsBase, "ambiguous-entry")
-	if err := os.MkdirAll(ambiguousSessionDir, 0755); err != nil {
+	writeWindowsClaudeSession(t, ambiguousSessionDir, ambiguousCWD)
+
+	if got := windowsAgentStateClassification(t, home, "ambiguous-entry"); got != "undetermined" {
+		t.Fatalf("ambiguous-entry classification = %q; want 'undetermined' for unverifiable volume", got)
+	}
+
+	clean := runCLIContract(t, home, nil, windowsAgentStateCleanArgs("--force")...)
+	if clean.ExitCode != 0 {
+		t.Fatalf("clean --force exit = %d\nstdout:\n%s\nstderr:\n%s", clean.ExitCode, clean.Stdout, clean.Stderr)
+	}
+	if _, err := os.Stat(filepath.Join(ambiguousSessionDir, "session.jsonl")); err != nil {
+		t.Fatalf("clean --force removed the undetermined store: %v\nstdout:\n%s\nstderr:\n%s",
+			err, clean.Stdout, clean.Stderr)
+	}
+}
+
+func writeWindowsClaudeSession(t *testing.T, sessionDir, cwd string) {
+	t.Helper()
+	if err := os.MkdirAll(sessionDir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	ambiguousSessionPath := filepath.Join(ambiguousSessionDir, "session.jsonl")
-	ambiguousSessionLine := map[string]interface{}{
+	line, err := json.Marshal(map[string]interface{}{
 		"type":    "session",
 		"message": "private transcript content must not be parsed",
-		"cwd":     ambiguousCWD,
-	}
-	ambiguousSessionBytes, err := json.Marshal(ambiguousSessionLine)
+		"cwd":     cwd,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ambiguousSessionContent := string(ambiguousSessionBytes) + "\n"
-	if err := os.WriteFile(ambiguousSessionPath, []byte(ambiguousSessionContent), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(sessionDir, "session.jsonl"), append(line, '\n'), 0644); err != nil {
 		t.Fatal(err)
 	}
+}
 
+func windowsAgentStateClassification(t *testing.T, home, id string) string {
+	t.Helper()
 	result := runCLIContract(t, home, nil, "scan", "--json")
 	if result.ExitCode != 0 {
-		t.Fatalf("scan with ambiguous volume fixture exit = %d\nstdout:\n%s\nstderr:\n%s",
-			result.ExitCode, result.Stdout, result.Stderr)
+		t.Fatalf("scan exit = %d\nstdout:\n%s\nstderr:\n%s", result.ExitCode, result.Stdout, result.Stderr)
 	}
-
 	var scan struct {
 		Items []struct {
 			ID             string `json:"id"`
+			Tool           string `json:"tool"`
 			Classification string `json:"classification"`
 		} `json:"items"`
 	}
 	if err := json.Unmarshal([]byte(result.Stdout), &scan); err != nil {
 		t.Fatalf("decode scan JSON: %v\nstdout:\n%s", err, result.Stdout)
 	}
-
-	for _, entry := range scan.Items {
-		if entry.ID == "ambiguous-entry" {
-			if entry.Classification == "orphaned" {
-				t.Errorf("ambiguous-entry classified as 'orphaned'; want 'undetermined' for unverifiable volume")
-			}
-			t.Logf("ambiguous-entry classification = %q (acceptable when volume verification fails)", entry.Classification)
-			return
+	for _, item := range scan.Items {
+		if item.Tool == "claude" && item.ID == id {
+			return item.Classification
 		}
 	}
-	t.Fatalf("scan did not discover ambiguous-entry fixture:\n%s", result.Stdout)
+	t.Fatalf("scan did not discover Claude fixture %q:\n%s", id, result.Stdout)
+	return ""
+}
+
+// --age=0s is rejected by the positive-age contract; grace 0s makes an
+// orphaned store eligible immediately.
+func windowsAgentStateCleanArgs(extra ...string) []string {
+	args := []string{"clean", "--no-guide", "--age=1ns", "--agent-state-grace=0s", "--category=agent-state"}
+	return append(args, extra...)
 }

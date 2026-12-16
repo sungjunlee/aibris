@@ -1,9 +1,12 @@
 package exclude
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/sungjunlee/aibris/internal/testutil"
@@ -326,7 +329,10 @@ func TestIgnoreFilePatterns_UserFileAndRootFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	patterns := IgnoreFilePatterns([]string{root})
+	patterns, err := IgnoreFilePatterns([]string{root})
+	if err != nil {
+		t.Fatal(err)
+	}
 	var raws []string
 	for _, pattern := range patterns {
 		if pattern.Source != types.ExcludeSourceIgnoreFile {
@@ -345,8 +351,109 @@ func TestIgnoreFilePatterns_MissingFilesContributeNothing(t *testing.T) {
 	testutil.SetHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 
-	if patterns := IgnoreFilePatterns([]string{home}); len(patterns) != 0 {
+	patterns, err := IgnoreFilePatterns([]string{home})
+	if err != nil {
+		t.Fatalf("missing ignore files returned error: %v", err)
+	}
+	if len(patterns) != 0 {
 		t.Errorf("patterns = %+v; want none without ignore files", patterns)
+	}
+}
+
+func TestIgnoreFilePatterns_UnreadableFileIsAnError(t *testing.T) {
+	cases := []struct {
+		name string
+		path func(home, root string) string
+	}{
+		{name: "user ignore file", path: func(_, _ string) string { return UserIgnoreFile() }},
+		{name: "root ignore file", path: func(_, root string) string { return RootIgnoreFile(root) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			testutil.SetHome(t, home)
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+			root := filepath.Join(home, "root")
+			if err := os.MkdirAll(root, 0755); err != nil {
+				t.Fatal(err)
+			}
+			// A directory in place of the file fails ReadFile on every platform.
+			unreadable := tc.path(home, root)
+			if err := os.MkdirAll(unreadable, 0755); err != nil {
+				t.Fatal(err)
+			}
+
+			patterns, err := IgnoreFilePatterns([]string{root})
+			if err == nil {
+				t.Fatalf("patterns = %+v, err = nil; want an error for unreadable %s", patterns, unreadable)
+			}
+			if !strings.Contains(err.Error(), unreadable) {
+				t.Errorf("error %q does not name the unreadable file %s", err, unreadable)
+			}
+			if patterns != nil {
+				t.Errorf("patterns = %+v; want none alongside the error", patterns)
+			}
+		})
+	}
+}
+
+func TestIgnoreFilePatterns_PermissionDeniedIsAnError(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX file modes do not deny reads on Windows")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses file mode read checks")
+	}
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	ignoreFile := UserIgnoreFile()
+	if err := os.MkdirAll(filepath.Dir(ignoreFile), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ignoreFile, []byte("~/private\n"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+
+	patterns, err := IgnoreFilePatterns(nil)
+	if !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("patterns = %+v, err = %v; want a permission error", patterns, err)
+	}
+}
+
+func TestIgnoreFilePatterns_TrimsCRLFLines(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	ignoreFile := UserIgnoreFile()
+	if err := os.MkdirAll(filepath.Dir(ignoreFile), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ignoreFile, []byte("# comment\r\n~/private\r\n\r\nlocal-keep\r\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	patterns, err := IgnoreFilePatterns(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raws []string
+	for _, pattern := range patterns {
+		raws = append(raws, pattern.Raw)
+	}
+	if want := []string{"~/private", "local-keep"}; !reflect.DeepEqual(raws, want) {
+		t.Errorf("patterns = %q; want %q", raws, want)
+	}
+}
+
+func TestUserIgnoreFile_FallsBackToHomeConfigWithoutXDG(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+
+	want := filepath.Join(home, ".config", "aibris", "ignore")
+	if got := UserIgnoreFile(); got != want {
+		t.Errorf("UserIgnoreFile() = %q; want %q", got, want)
 	}
 }
 

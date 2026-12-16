@@ -144,9 +144,11 @@ func (s lastScanSession) excludedReason() (string, bool) {
 
 // persistentExclusionsConfigured reports whether an ignore file currently
 // contributes patterns. Live discovery reads those files, and the cache
-// identity does not, so a file added after the scan must not be reused.
+// identity does not, so a file added after the scan must not be reused. An
+// unreadable ignore file also forces the live scan, which reports the error.
 func persistentExclusionsConfigured(roots []string) bool {
-	return len(exclude.IgnoreFilePatterns(roots)) > 0
+	patterns, err := exclude.IgnoreFilePatterns(roots)
+	return err != nil || len(patterns) > 0
 }
 
 func cachedScanMissReason(ok bool, reason string) string {

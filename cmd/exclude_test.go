@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -409,6 +411,68 @@ func TestCleanJSONCmd_IgnoreFileAddedAfterUnfilteredScan(t *testing.T) {
 			assertCleanJSONHonoredExclude(t, filtered.Exclusions, modules)
 			if filtered.Exclusions.Scopes[0].Source != "ignore-file" {
 				t.Errorf("scope source = %q; want ignore-file", filtered.Exclusions.Scopes[0].Source)
+			}
+		})
+	}
+}
+
+func TestCleanCmd_UnreadableIgnoreFileRefusesCachedPlan(t *testing.T) {
+	const workspaceEnv = "GO_TEST_CLEAN_UNREADABLE_IGNORE_WORKSPACE"
+	const jsonEnv = "GO_TEST_CLEAN_UNREADABLE_IGNORE_JSON"
+	if workspace := os.Getenv(workspaceEnv); workspace != "" {
+		resetCleanFlags()
+		args := []string{
+			"clean", "--no-guide", "--dry-run",
+			"--age", "1h", "--category", "node_modules", "--root", workspace,
+		}
+		if os.Getenv(jsonEnv) == "1" {
+			args = append(args, "--json", "--include-paths")
+		}
+		rootCmd.SetArgs(args)
+		_ = rootCmd.Execute()
+		return
+	}
+
+	home, workspace := reuseScanFixture(t)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	captureOutput(func() {
+		resetScanFlags()
+		rootCmd.SetArgs([]string{"scan", "--root", workspace})
+		rootCmd.Execute()
+	})
+	modules := filepath.Join(workspace, "app", "node_modules")
+	control := cleanNodeModulesJSONPlan(t, workspace)
+	if control.Evidence.Source != string(scanSourceCached) {
+		t.Fatalf("control source = %q; want cached reuse before the ignore file exists", control.Evidence.Source)
+	}
+	assertCleanJSONSelectedPaths(t, control, modules)
+
+	ignorePath := filepath.Join(workspace, ".aibris-ignore")
+	if err := os.Mkdir(ignorePath, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name       string
+		json       string
+		wantStderr string
+	}{
+		{name: "human", json: "0", wantStderr: ignorePath},
+		{name: "json", json: "1", wantStderr: "error: cleanup scan failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			command := exec.Command(os.Args[0], "-test.run=^TestCleanCmd_UnreadableIgnoreFileRefusesCachedPlan$")
+			command.Env = append(os.Environ(), workspaceEnv+"="+workspace, jsonEnv+"="+tc.json)
+			var stdout, stderr bytes.Buffer
+			command.Stdout = &stdout
+			command.Stderr = &stderr
+			if err := command.Run(); err == nil {
+				t.Fatalf("clean with unreadable ignore file succeeded\nstdout:\n%s\nstderr:\n%s", stdout.String(), stderr.String())
+			}
+			if !strings.Contains(stderr.String(), tc.wantStderr) {
+				t.Errorf("stderr = %q; want it to contain %q", stderr.String(), tc.wantStderr)
+			}
+			if strings.Contains(stdout.String(), modules) {
+				t.Errorf("clean listed %s despite the unreadable ignore file:\n%s", modules, stdout.String())
 			}
 		})
 	}

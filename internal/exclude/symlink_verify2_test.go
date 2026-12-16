@@ -45,7 +45,10 @@ func TestIgnoreFileMacOSSymlinkMerge(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	patterns := IgnoreFilePatterns([]string{resHome})
+	patterns, err := IgnoreFilePatterns([]string{resHome})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(patterns) != 1 {
 		t.Fatalf("IgnoreFilePatterns = %d patterns; want 1 (ignore file was not read or merged)", len(patterns))
 	}

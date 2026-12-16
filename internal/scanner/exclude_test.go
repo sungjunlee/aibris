@@ -153,6 +153,28 @@ func TestScanWithOptions_IgnoreFileMergesWithFlags(t *testing.T) {
 	}
 }
 
+func TestScanWithOptions_UnreadableIgnoreFileFailsScan(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	resolvedHome, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New([]adapter.DebrisProvider{excludeTestProvider(resolvedHome)})
+	if err := os.MkdirAll(exclude.RootIgnoreFile(home), 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := s.ScanWithOptions(context.Background(), types.ScanOptions{Roots: []string{home}})
+	if err == nil {
+		t.Fatalf("scan with unreadable ignore file succeeded with %d items; want an error", result.TotalCount)
+	}
+	if result != nil {
+		t.Errorf("result = %+v; want nil so no unfiltered inventory reaches cleanup", result)
+	}
+}
+
 func TestScanWithOptions_DefaultsUnchangedWithoutExclusions(t *testing.T) {
 	home := t.TempDir()
 	testutil.SetHome(t, home)

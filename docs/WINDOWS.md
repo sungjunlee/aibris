@@ -271,13 +271,14 @@ end-to-end cleanup mutation assurance:
 
 2. **Agent-state end-to-end cleanup:** `test/windows_agent_state_e2e_test.go`
    creates synthetic Claude `session.jsonl` and Cursor `worker.log` files with
-   Windows recorded-cwd paths, verifying classification but NOT actual mutation.
-   The test documents that Windows CI exercises classification logic but does
-   not separately verify the cleanup mutation route.
+   Windows recorded-cwd paths and verifies classification. For an orphaned
+   Claude store it also checks that a `clean --dry-run` plan selects the store
+   and that `clean --force` removes it from the synthetic profile.
 
 3. **Volume ambiguity:** The agent-state test includes a fixture with a
    network-share path to confirm that unverifiable volume IDs result in
-   `undetermined` classification and never authorize cleanup.
+   `undetermined` classification and that `clean --force` leaves the store in
+   place.
 
 To reproduce these scenarios locally on Windows:
 
@@ -297,7 +298,8 @@ go test -v ./test -run '^TestWindowsRecordedCWDVolumeAmbiguity$'
 These fixtures establish the shape expected by adapters and confirm that
 Windows path handling works with synthetic metadata. They do NOT verify that
 real vendor installations (Codex, Claude, Cursor worktree containers on Windows)
-match these layouts, and they do NOT exercise actual file deletion.
+match these layouts. Only the agent-state cleanup test exercises actual file
+deletion, inside its synthetic profile.
 
 ## Unaudited areas
 

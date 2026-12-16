@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- `scan` and `clean` fail when a user ignore file or a root `.aibris-ignore`
+  exists but cannot be read (for example permission denied, or a directory at
+  that path). Previously the read error was treated as an empty file, so the
+  configured exclusions were dropped and a cached unfiltered scan could be
+  reused for cleanup. A missing ignore file still contributes nothing.
 - A Codex home whose Windows final path differs from its canonical path is
   unavailable at refresh and at lookup. A junction, mount point, or subst
   drive in an ancestor can no longer look like a readable store with no
