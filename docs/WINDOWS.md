@@ -20,8 +20,9 @@ Pull-request CI uses an amd64 `windows-latest` runner to:
 - verify that scan results do not escape the isolated profile;
 - exercise the synthetic Windows agent-state cleanup route end to end: an
   orphaned Claude store is selected by a dry-run plan and removed by
-  `clean --force`, while an undetermined store is left in place;
-- exercise Windows recorded-CWD volume lookup and its fail-closed error path;
+  `clean --force`;
+- exercise Windows recorded-CWD volume lookup and its fail-closed error path,
+  keeping an undetermined store in place;
 - reject reusable cleanup-target identities for Windows reparse points;
 - skip catalog path-removal cache leaves that are a symlink or reparse point
   (Windows junction), preserving the leaf and referent at execution and using
@@ -245,8 +246,9 @@ The experimental Windows CI surface audits these behaviors:
   Missing, unreadable, malformed, volume-ambiguous, or otherwise unverifiable
   evidence stays `undetermined` and is not cleaned. Native CI also exercises
   the end-to-end cleanup mutation route with the synthetic Claude orphan
-  fixture: the dry-run plan selects the orphaned store, `clean --force` removes
-  it, and the undetermined volume-ambiguity store stays in place.
+  fixture: the dry-run plan selects the orphaned store, and `clean --force`
+  removes it. A separate synthetic volume-ambiguity fixture confirms that an
+  `undetermined` store stays in place under `clean --force`.
 - **Cached cleanup evidence:** Windows file identity is checked again before
   reuse. Reparse-point targets do not receive a reusable cache identity, so an
   identity lookup error cannot authorize deletion.
