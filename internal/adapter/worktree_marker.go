@@ -95,7 +95,10 @@ func inspectWorktreeMarker(ctx context.Context, gitFilePath string) (worktreeMar
 		// A disconnected volume can also yield ENOENT. Require the same
 		// local absence evidence as an orphaned agent project.
 		proven, _, proofErr := recordedCWDAbsenceProven(gitdirPath)
-		if proofErr != nil || !proven {
+		if proofErr != nil {
+			return worktreeMarkerInspection{}, fmt.Errorf("verifying gitdir absence %q from %q: %w", gitdirPath, gitFilePath, proofErr)
+		}
+		if !proven {
 			return worktreeMarkerInspection{
 				state:  worktreeMarkerInvalid,
 				reason: "gitdir absence could not be verified",

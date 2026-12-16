@@ -192,7 +192,8 @@ func TestWorktreeAdapter_StripInventorySkipsOrphanedUnits(t *testing.T) {
 	testutil.SetHome(t, home)
 	checkout := filepath.Join(home, ".codex", "worktrees", "orphaned", "proj")
 	os.MkdirAll(checkout, 0755)
-	os.WriteFile(filepath.Join(checkout, ".git"), []byte("gitdir: /nonexistent/.git/worktrees/orphaned\n"), 0644)
+	content := "gitdir: " + filepath.Join(home, "gone", ".git", "worktrees", "orphaned") + "\n"
+	os.WriteFile(filepath.Join(checkout, ".git"), []byte(content), 0644)
 	writeStripFixtureFile(t, checkout, "package.json", 16)
 	writeStripFixtureFile(t, checkout, "node_modules/dep/index.js", 4096)
 
