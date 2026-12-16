@@ -258,8 +258,9 @@ vetted on Windows, and its bounded registered-container, convention-discovery,
 and Git-metadata rules are covered by the full cross-platform test suite on
 Linux and macOS. Native Windows CI does not currently create real vendor
 worktrees or claim that their on-disk layouts match those fixtures. Where a
-candidate is found, it still needs valid direct or one-level nested Git
-worktree metadata; active worktrees stay protected, orphaned worktrees require
+candidate is found, it needs valid Git worktree metadata directly or one level
+down. Registered containers also allow metadata two levels down. Active
+worktrees are protected by default. Orphaned worktrees require
 locally proven gitdir absence before they become reviewable cleanup candidates,
 and `plain-dir` entries are never cleaned.
 

@@ -68,8 +68,9 @@ was chosen, plus everything it kept and why. Drop `--dry-run` to run the same
 plan; aibris asks `Proceed? [y/N]` before deleting anything.
 
 When several AI worktrees are worth reviewing, `clean` opens a guided review:
-each worktree is shown as recommended, reviewable, or locked (dirty, recently
-used, or on a detached commit no named ref keeps), and you toggle what to remove.
+each worktree is shown as recommended, reviewable, or locked, and you toggle
+what to remove. Locks apply to dirty or recently used worktrees and to worktrees
+whose detached HEAD is unreachable from any local or remote-tracking branch.
 
 ## What it finds
 
@@ -79,7 +80,7 @@ used, or on a detached commit no named ref keeps), and you toggle what to remove
 | Agent state | Claude Code and Cursor project stores, Grok CLI session stores | Only when proven orphaned and idle for 24h |
 | AI logs | Codex, Claude Code, and Windsurf logs | Only with `--risky` |
 | Dependencies | project `node_modules` | Older than 7 days |
-| Build caches | Go, npm and npx, Gradle, Cargo, Xcode, Homebrew, CocoaPods, Dart analysis caches | Older than 7 days, any age when the home volume is at least 95% used |
+| Build caches | Go, npm and npx, Gradle, Cargo, Xcode, Homebrew, CocoaPods, Dart analysis caches | Older than 7 days, or any age on the home volume when it is at least 95% used |
 | Python caches | pip and uv | Same as build caches |
 
 The first three rows are agent-produced state, aibris's reason to exist. The

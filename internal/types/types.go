@@ -59,8 +59,8 @@ type WorktreeStatus string
 
 const (
 	WorktreeOrphaned WorktreeStatus = "orphaned"  // .git file exists and local absence of referenced gitdir is proven
-	WorktreeActive   WorktreeStatus = "active"    // .git file exists and parent repo is alive
-	WorktreePlain    WorktreeStatus = "plain-dir" // no .git file (plain directory)
+	WorktreeActive   WorktreeStatus = "active"    // .git file points to an existing gitdir
+	WorktreePlain    WorktreeStatus = "plain-dir" // review only: missing or invalid metadata, or unverified gitdir absence
 )
 
 // EntryClass describes whether an agent-state entry's recorded working

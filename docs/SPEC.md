@@ -604,9 +604,9 @@ changes #138 proof-based orphan eligibility or outranks #151 overlap hard locks.
 
 | Status | Meaning |
 | -------- | --------- |
-| `active` | `.git` exists and parent repository metadata still exists. This means linked, not recently used. |
-| `orphaned` | `.git` exists, parent repository metadata is missing, and local absence of the referenced gitdir is proven by the same volume-safe proof used for agent-state recorded cwd. |
-| `plain-dir` | No valid worktree metadata was found, one physical unit contained any missing/empty/malformed/directory marker, or gitdir absence could not be locally verified (for example a disconnected volume). Review-only and never cleanable. |
+| `active` | `.git` points to an existing gitdir. This means linked, not recently used. |
+| `orphaned` | `.git` exists and local absence of the referenced gitdir is proven by the same volume-safe proof used for agent-state recorded cwd. |
+| `plain-dir` | No valid worktree metadata was found, a required marker was missing or invalid, or gitdir absence could not be locally verified (for example a disconnected volume). Review-only and never cleanable. |
 
 Classic cleanup excludes `active` worktrees unless `--include-active-worktrees`
 is set. `orphaned` worktrees remain eligible when age/category/tool filters
@@ -693,7 +693,8 @@ fail-close a valid owner. Metadata I/O failures
 instead make the provider scan partial. A syntactically valid marker whose
 referenced gitdir is missing is `orphaned` only when local absence is proven;
 unverified absence (for example a disconnected external volume) makes the unit
-review-only `plain-dir` with a gitdir reason. Traversal never walks the
+review-only `plain-dir` with a gitdir reason. An error during verification
+makes the provider scan partial. Traversal never walks the
 whole `$HOME` or hidden owners unbounded.
 
 ## Scan Roots
