@@ -74,6 +74,37 @@ func TestSplitDebrisSeparatesOtherDevice(t *testing.T) {
 	}
 }
 
+func TestVolumeEdgeAccounting(t *testing.T) {
+	tests := []struct {
+		name      string
+		total     uint64
+		available uint64
+		want      float64
+	}{
+		{name: "zero total", total: 0, available: 0, want: 0},
+		{name: "available exceeds total", total: 100, available: 150, want: 0},
+		{name: "partial use", total: 200, available: 150, want: 25},
+		{name: "full use", total: 100, available: 0, want: 100},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := usedPercent(tt.total, tt.available); got != tt.want {
+				t.Fatalf("usedPercent(%d, %d) = %v; want %v", tt.total, tt.available, got, tt.want)
+			}
+		})
+	}
+
+	dir := t.TempDir()
+	items := []types.DebrisInfo{
+		{Path: filepath.Join(dir, "missing-a"), Size: 40},
+		{Path: "/no/such/volume-path", Size: 60},
+	}
+	on, other := SplitDebris("", items)
+	if on != 100 || other != 0 {
+		t.Fatalf("SplitDebris without root device = %d/%d; want 100/0", on, other)
+	}
+}
+
 func TestInspectHomeHasNoPathInID(t *testing.T) {
 	dir := t.TempDir()
 	report, err := Inspect(dir)
