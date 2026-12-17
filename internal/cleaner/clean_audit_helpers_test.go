@@ -23,7 +23,9 @@ func TestAuditTargetSetExclusionReasons(t *testing.T) {
 		Path:     ownerPath,
 	}
 	set := NewAuditTargetSet([]types.DebrisInfo{owner, owner})
-	if !set.Consume(owner) || !set.Consume(owner) {
+	first := set.Consume(owner)
+	second := set.Consume(owner)
+	if !first || !second {
 		t.Fatal("duplicate target keys were not consumable twice")
 	}
 	if set.Consume(owner) {
