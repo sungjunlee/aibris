@@ -169,7 +169,8 @@ Rebuildable caches do not need a provider: add an entry to `cacheCatalog` in
 `internal/adapter/cache_catalog.go` instead.
 
 Known gap: `types.Tool` mixes vendors with provider names (the worktree
-provider reports `codex` for every tool).
+provider's `Name()` is `codex`, while each row's `tool` is derived per source
+as `codex`, `claude`, or `unknown`).
 
 ## Worktree discovery invariants
 
@@ -240,7 +241,7 @@ provider reports `codex` for every tool).
 
 | Provider | Category | Default clean | Paths |
 | --- | --- | --- | --- |
-| codex (worktree provider; reports `codex` for every tool) | worktree | orphaned only in the classic plan; guided review may recommend active ones from Git evidence | registry and convention containers above |
+| codex (worktree provider `Name()`; row `tool` is `codex`/`claude`/`unknown` by source) | worktree | orphaned only in the classic plan; guided review may recommend active ones from Git evidence | registry and convention containers above |
 | claude | agent-state | proven orphaned, after grace | `~/.claude/projects/<name>/` |
 | cursor | agent-state | proven orphaned, after grace | `~/.cursor/projects/<name>/` |
 | grok | agent-state | proven orphaned, after grace | `~/.grok/sessions/<url-encoded cwd>/`; the name must agree with every session's `prompt_context.json` `working_directory` |
