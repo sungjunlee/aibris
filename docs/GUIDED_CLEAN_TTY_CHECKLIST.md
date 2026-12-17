@@ -12,11 +12,11 @@ reclamation (#82–#90).
 
 Historical implementation references (paths may have moved):
 
-- `cmd/guided_clean.go`
-- `cmd/worktree_cleanup_units.go`
-- `cmd/worktree_git_evidence.go`
+- `cmd/guided_clean.go` (former path)
+- `cmd/worktree_cleanup_units.go` (former path)
+- `cmd/worktree_git_evidence.go` (former path)
 - `cmd/worktree_activity.go`
-- `cmd/worktree_cleanup_policy.go`
+- `cmd/worktree_cleanup_policy.go` (former path)
 - `cmd/worktree_executor.go`
 - `docs/SPEC.md`
 
