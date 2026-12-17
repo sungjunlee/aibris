@@ -41,3 +41,38 @@ func TestPhysicalInventoryKeepsUnkeyedRows(t *testing.T) {
 		t.Fatalf("unkeyed units = %d; want 2", len(units))
 	}
 }
+
+func TestFilterTargetsWithoutScanEvidenceFailsClosedWithoutIdentity(t *testing.T) {
+	missingIdentity := types.DebrisInfo{
+		Category:                 types.CategoryBuildCache,
+		Tool:                     types.ToolBuildCache,
+		ID:                       "required-missing",
+		Path:                     "/aibris-test-home/cache/missing",
+		ScanPathEvidenceRequired: true,
+	}
+	presentIdentity := types.DebrisInfo{
+		Category:                 types.CategoryBuildCache,
+		Tool:                     types.ToolBuildCache,
+		ID:                       "required-present",
+		Path:                     "/aibris-test-home/cache/present",
+		ScanPathEvidenceRequired: true,
+		ScanPathIdentity:         "1:2",
+	}
+	notRequired := types.DebrisInfo{
+		Category: types.CategoryNodeModules,
+		Tool:     types.ToolNodeModules,
+		ID:       "not-required",
+		Path:     "/aibris-test-home/project/node_modules",
+	}
+
+	filtered, protections := FilterTargetsWithoutScanEvidence(
+		[]types.DebrisInfo{missingIdentity, presentIdentity, notRequired},
+	)
+	if len(filtered) != 2 || filtered[0].ID != presentIdentity.ID || filtered[1].ID != notRequired.ID {
+		t.Fatalf("filtered targets = %+v; want present and not-required targets", filtered)
+	}
+	if len(protections) != 1 || protections[AuditItemKey(missingIdentity)] != CleanReasonScanEvidenceUnavailable {
+		t.Fatalf("protections = %+v; want scan evidence refusal for %q",
+			protections, AuditItemKey(missingIdentity))
+	}
+}
