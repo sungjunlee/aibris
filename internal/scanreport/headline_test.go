@@ -23,7 +23,7 @@ func testPolicy() types.PruneOptions {
 
 func TestSummaryPointsAtPressureOnTightVolume(t *testing.T) {
 	items := headlineFixture(t)
-	paths := ReclaimPaths(items, testPolicy())
+	paths := mustReclaimPaths(t, items, testPolicy())
 	view := View{
 		TotalCount:         2,
 		PhysicalTotalBytes: 7*1024*1024*1024 + 42*1024*1024,
@@ -65,7 +65,7 @@ func TestPressureEstimateIgnoresOtherVolumeCaches(t *testing.T) {
 		t.Fatalf("home pressure = %d; want %d (home cache+orphaned, not other-volume)", got, want)
 	}
 
-	paths := ReclaimPaths(items, testPolicy())
+	paths := mustReclaimPaths(t, items, testPolicy())
 	report := &volume.Report{
 		Role: "home", FSType: "apfs", UsedPercent: 92,
 		AvailableBytes: 34 * 1024 * 1024 * 1024, Band: volume.BandLow,
@@ -115,7 +115,7 @@ func TestReclaimPathsKeepsHomePressureWhenOffVolumeDefaultIsLarger(t *testing.T)
 		},
 	}
 
-	paths := ReclaimPaths(items, testPolicy())
+	paths := mustReclaimPaths(t, items, testPolicy())
 	got := reclaimPathMap(paths)
 	if got["aibris clean --dry-run"] != 10*1024*1024*1024 {
 		t.Fatalf("default delete = %d; want global 10 GiB; paths=%v", got["aibris clean --dry-run"], paths)
@@ -222,6 +222,24 @@ func headlineFixture(t *testing.T) []types.DebrisInfo {
 			Path: cache, Size: 7 * 1024 * 1024 * 1024, ModTime: recent,
 		},
 	}
+}
+
+func mustReclaimPaths(t *testing.T, items []types.DebrisInfo, policy types.PruneOptions) []ReclaimPath {
+	t.Helper()
+	paths, err := ReclaimPaths(items, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return paths
+}
+
+func mustFromResult(t *testing.T, r *types.ScanResult, policy types.PruneOptions) View {
+	t.Helper()
+	view, err := FromResult(r, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return view
 }
 
 func reclaimPathMap(paths []ReclaimPath) map[string]int64 {

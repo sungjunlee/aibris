@@ -97,30 +97,41 @@ type ReviewOnly struct {
 }
 
 // New projects items through the default-clean policy into the scan view-model.
-func New(items []types.DebrisInfo, policy types.PruneOptions) View {
+func New(items []types.DebrisInfo, policy types.PruneOptions) (View, error) {
 	cleanup := SummarizeCleanup(items, policy)
+	reclaimPaths, err := ReclaimPaths(items, policy)
+	if err != nil {
+		return View{}, err
+	}
+	stripEstimate, err := StripEstimate(items, policy)
+	if err != nil {
+		return View{}, err
+	}
 	return View{
 		Items:            projectItems(items),
 		Policy:           policy,
-		ReclaimPaths:     ReclaimPaths(items, policy),
+		ReclaimPaths:     reclaimPaths,
 		DefaultCleanSize: cleanup.EligibleSize,
 		DefaultClean:     cleanup,
-		StripEstimate:    StripEstimate(items, policy),
+		StripEstimate:    stripEstimate,
 		PressureEstimate: PressureEstimate(items, policy),
 		Volume:           HomeVolumeReport(items),
 		ReviewOnly:       ReviewOnlyStats(items),
 		debris:           items,
-	}
+	}, nil
 }
 
 // FromResult projects a ScanResult plus default-clean policy into the single
 // in-memory scan report, including the cleanup/reclaim projections the human
 // report prints. The JSON encode path uses FromResultJSON instead.
-func FromResult(r *types.ScanResult, policy types.PruneOptions) View {
+func FromResult(r *types.ScanResult, policy types.PruneOptions) (View, error) {
 	if r == nil {
 		r = &types.ScanResult{}
 	}
-	view := New(r.Worktrees, policy)
+	view, err := New(r.Worktrees, policy)
+	if err != nil {
+		return View{}, err
+	}
 	view.Partial = r.Partial()
 	view.ProviderErrors = r.ProviderErrors
 	view.TotalCount = r.TotalCount
@@ -135,7 +146,7 @@ func FromResult(r *types.ScanResult, policy types.PruneOptions) View {
 	view.ExcludedByUser = r.ExcludedByUser
 	view.ExcludedScopes = r.ExcludedScopes
 	view.RejectedExcludes = r.RejectedExcludes
-	return view
+	return view, nil
 }
 
 // FromResultJSON projects a ScanResult into the scan view-model for the JSON

@@ -9,17 +9,20 @@ import (
 )
 
 // ReclaimPaths builds the non-zero reclaim ladder for items under policy.
-func ReclaimPaths(items []types.DebrisInfo, defaultPolicy types.PruneOptions) []ReclaimPath {
+func ReclaimPaths(items []types.DebrisInfo, defaultPolicy types.PruneOptions) ([]ReclaimPath, error) {
 	var paths []ReclaimPath
 	defaultSize := eligibleCleanupSize(items, defaultPolicy)
 	paths = appendReclaimPath(paths, labelDefaultDelete, defaultSize, "aibris clean --dry-run")
-	stripSize := StripEstimate(items, defaultPolicy)
+	stripSize, err := StripEstimate(items, defaultPolicy)
+	if err != nil {
+		return nil, err
+	}
 	paths = appendReclaimPath(paths, labelStrip, stripSize, "aibris clean --strip --dry-run")
 	pressure := PressureEstimate(items, defaultPolicy)
 	if pressure > HomeDefaultCleanSize(items, defaultPolicy, defaultSize) {
 		paths = appendReclaimPath(paths, labelPressure, pressure, "aibris clean --pressure --dry-run")
 	}
-	return paths
+	return paths, nil
 }
 
 // HomeDefaultCleanSize is the default-clean eligible size on the home volume,

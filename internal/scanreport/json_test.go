@@ -55,7 +55,7 @@ func TestEncodeJSONPublicSchemaFixture(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	WriteJSON(&buf, FromResult(r, testPolicy()))
+	WriteJSON(&buf, mustFromResult(t, r, testPolicy()))
 	var out JSONOutput
 	if err := json.Unmarshal(buf.Bytes(), &out); err != nil {
 		t.Fatalf("invalid JSON: %v\n%s", err, buf.String())
@@ -137,7 +137,7 @@ func TestEncodeJSONPlainDirIsReviewOnly(t *testing.T) {
 			types.ToolUnknown: {Count: 1, Size: 4 << 20},
 		},
 	}
-	view := FromResult(r, testPolicy())
+	view := mustFromResult(t, r, testPolicy())
 	if len(view.Items) != 2 || !view.Items[0].ReviewOnly || !view.Items[1].ReviewOnly {
 		t.Fatalf("review-only flags = %+v", view.Items)
 	}
@@ -186,7 +186,7 @@ func TestEncodeJSONOmitsWorktreeClassification(t *testing.T) {
 		ByTool:     map[types.Tool]types.ToolSummary{},
 	}
 	var buf bytes.Buffer
-	WriteJSON(&buf, FromResult(r, testPolicy()))
+	WriteJSON(&buf, mustFromResult(t, r, testPolicy()))
 	var raw struct {
 		Worktrees []map[string]json.RawMessage `json:"worktrees"`
 	}
@@ -217,7 +217,7 @@ func TestFromResultJSONSkipsCleanupProjection(t *testing.T) {
 		ByTool:     map[types.Tool]types.ToolSummary{},
 	}
 
-	full := FromResult(r, testPolicy())
+	full := mustFromResult(t, r, testPolicy())
 	if full.DefaultCleanSize == 0 || len(full.ReclaimPaths) == 0 {
 		t.Fatalf("human projection lost the cleanup fixture: %+v", full)
 	}

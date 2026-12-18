@@ -41,7 +41,7 @@ func TestReclaimPathsListsNonZeroCommands(t *testing.T) {
 		},
 	}
 
-	paths := ReclaimPaths(items, testPolicy())
+	paths := mustReclaimPaths(t, items, testPolicy())
 	got := reclaimPathMap(paths)
 	if got["aibris clean --dry-run"] != 42*1024*1024 {
 		t.Fatalf("default delete = %d; want 42 MiB; paths=%v", got["aibris clean --dry-run"], paths)
@@ -68,7 +68,7 @@ func TestReclaimPathsOmitsZeroAndPlainDir(t *testing.T) {
 		StrippablePaths: []string{filepath.Join(plain, "node_modules")},
 	}}
 
-	paths := ReclaimPaths(items, testPolicy())
+	paths := mustReclaimPaths(t, items, testPolicy())
 	if len(paths) != 0 {
 		t.Fatalf("plain-dir opened reclaim paths: %+v", paths)
 	}
@@ -119,7 +119,7 @@ func TestReclaimPathsOmitsPressureWhenItAddsNothing(t *testing.T) {
 	}}
 	policy := testPolicy()
 	policy.RelaxCacheAge = true
-	paths := ReclaimPaths(items, policy)
+	paths := mustReclaimPaths(t, items, policy)
 	got := reclaimPathMap(paths)
 	if _, ok := got["aibris clean --pressure --dry-run"]; ok {
 		t.Fatalf("pressure row should be omitted when default already includes caches: %+v", paths)
@@ -141,7 +141,7 @@ func TestReviewOnlyWorktreesStayOffCleanupFlags(t *testing.T) {
 		StrippableBytes: 1 << 30, StrippablePaths: []string{filepath.Join(plain, "node_modules")},
 	}}
 	wide := types.PruneOptions{Age: time.Nanosecond, Risky: true, IncludeActiveWorktrees: true}
-	if paths := ReclaimPaths(items, wide); len(paths) != 0 {
+	if paths := mustReclaimPaths(t, items, wide); len(paths) != 0 {
 		t.Fatalf("review-only opened reclaim paths: %+v", paths)
 	}
 }
@@ -169,7 +169,10 @@ func TestNewDefaultCleanMatchesReclaimAndBuckets(t *testing.T) {
 		},
 	}
 	policy := types.PruneOptions{Age: 7 * 24 * time.Hour}
-	view := New(items, policy)
+	view, err := New(items, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if view.DefaultCleanSize != view.DefaultClean.EligibleSize {
 		t.Fatalf("DefaultCleanSize=%d DefaultClean.EligibleSize=%d", view.DefaultCleanSize, view.DefaultClean.EligibleSize)
 	}
