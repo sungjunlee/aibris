@@ -417,8 +417,9 @@ aibris clean --no-guide --json --force
 aibris clean --no-guide --json --interactive
 ```
 
-The default clean JSON document is path-redacted. Its successful stdout is
-exactly one JSON document and successful stderr is empty; it contains no home
+On success, `clean --json` writes exactly one JSON document to stdout. Stderr
+can still carry warnings about Codex homes outside `--root` or diagnostics
+for rejected `--protect-path` entries. By default, the document contains no home
 directory, project label, raw path, cleanup argv, blocker/member/obligation
 path, or internal canonical key. `--include-paths` opts in to explicit
 `path`, `project`, and `cleanup_command` fields on logical rows and `path` on
