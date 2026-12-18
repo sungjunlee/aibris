@@ -67,10 +67,21 @@ func ParseCount(output []byte) int {
 	n := 0
 	for _, line := range bytes.Split(output, []byte("\n")) {
 		s := strings.TrimSpace(string(line))
-		if s == "" || strings.HasPrefix(s, "Snapshots for") {
-			continue
+		if isSnapshotCountLine(s) {
+			n++
 		}
-		n++
 	}
 	return n
+}
+
+func isSnapshotCountLine(s string) bool {
+	if isLocalSnapshotStamp(s) {
+		return true
+	}
+	const prefix = "com.apple.TimeMachine."
+	if !strings.HasPrefix(s, prefix) {
+		return false
+	}
+	id := strings.TrimSuffix(strings.TrimPrefix(s, prefix), ".local")
+	return isLocalSnapshotStamp(id)
 }

@@ -291,7 +291,7 @@ func TestRunAPFSSnapshotActionStopsWhenRemainingListFails(t *testing.T) {
 }
 
 func TestParseLocalSnapshotCount(t *testing.T) {
-	out := []byte("Snapshots for disk /:\ncom.apple.os.update-AAA\n2026-08-17-101530\n\n")
+	out := []byte("Snapshots for disk /:\nwarning: diagnostic\ncom.apple.os.update-AAA\ncom.apple.TimeMachine.2026-08-17-101530.local\n2026-08-17-101530\n\n")
 	if got := apfs.ParseCount(out); got != 2 {
 		t.Fatalf("count = %d; want 2", got)
 	}
