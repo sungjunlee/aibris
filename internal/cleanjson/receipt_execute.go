@@ -372,7 +372,13 @@ func ExecuteReceipt(
 	}
 
 	if !force {
-		approved, cancelled := readConfirmation(ctx, input)
+		approved, cancelled, inputErr := readConfirmation(ctx, input)
+		if inputErr != nil {
+			for _, id := range selectedIDs {
+				markReceiptTarget(&receipt, id, ReceiptStatusFailed, true, "confirmation_failed")
+			}
+			return finishReceipt(receipt, inputErr, listSnapshots, isMinimumAgeError)
+		}
 		if !approved {
 			code := "confirmation_cancelled"
 			if cancelled {
@@ -426,11 +432,20 @@ func executeInteractiveReceipt(
 			markPreparedReceiptTargets(&receipt, prepared[i+1:], targetIDs, ReceiptStatusCancelled, true, "cancelled_during_confirmation")
 			return finishReceipt(receipt, err, listSnapshots, isMinimumAgeError)
 		}
-		line, ok, cancelled := scanInput(ctx, input)
+		line, ok, cancelled, inputErr := scanInput(ctx, input)
 		if cancelled {
 			markReceiptTarget(&receipt, id, ReceiptStatusCancelled, true, "cancelled_during_confirmation")
 			markPreparedReceiptTargets(&receipt, prepared[i+1:], targetIDs, ReceiptStatusCancelled, true, "cancelled_during_confirmation")
-			return finishReceipt(receipt, ctx.Err(), listSnapshots, isMinimumAgeError)
+			cancelErr := ctx.Err()
+			if cancelErr == nil {
+				cancelErr = inputErr
+			}
+			return finishReceipt(receipt, cancelErr, listSnapshots, isMinimumAgeError)
+		}
+		if inputErr != nil {
+			markReceiptTarget(&receipt, id, ReceiptStatusFailed, true, "confirmation_failed")
+			markPreparedReceiptTargets(&receipt, prepared[i+1:], targetIDs, ReceiptStatusFailed, true, "confirmation_failed")
+			return finishReceipt(receipt, inputErr, listSnapshots, isMinimumAgeError)
 		}
 		if !ok {
 			markReceiptTarget(&receipt, id, ReceiptStatusCancelled, true, "confirmation_cancelled")
@@ -474,24 +489,39 @@ func executeInteractiveReceipt(
 	return finishReceipt(receipt, executionErr, listSnapshots, isMinimumAgeError)
 }
 
-func readConfirmation(ctx context.Context, input *confirminput.Reader) (approved, cancelled bool) {
-	line, ok, cancelled := scanInput(ctx, input)
-	if cancelled || !ok {
-		return false, true
+func readConfirmation(ctx context.Context, input *confirminput.Reader) (approved, cancelled bool, err error) {
+	line, ok, cancelled, err := scanInput(ctx, input)
+	if cancelled {
+		return false, true, nil
+	}
+	if err != nil {
+		return false, false, err
+	}
+	if !ok {
+		return false, true, nil
 	}
 	response := strings.ToLower(strings.TrimSpace(line))
 	if response == "y" || response == "yes" {
-		return true, false
+		return true, false, nil
 	}
-	return false, false
+	return false, false, nil
 }
 
-func scanInput(ctx context.Context, input *confirminput.Reader) (line string, ok, cancelled bool) {
+func scanInput(ctx context.Context, input *confirminput.Reader) (line string, ok, cancelled bool, err error) {
 	if input == nil {
-		return "", false, true
+		return "", false, true, nil
 	}
-	line, ok, _ = confirminput.Scan(ctx, input)
-	return line, ok, ctx.Err() != nil
+	line, ok, err = confirminput.Scan(ctx, input)
+	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return line, ok, true, err
+		}
+		return line, ok, false, err
+	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return line, ok, true, ctxErr
+	}
+	return line, ok, false, nil
 }
 
 func markPreparedReceiptTargets(

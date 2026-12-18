@@ -447,7 +447,10 @@ so buffered piped answers survive between confirmations:
 requests. If deletion-time safety changes the selected physical-target set,
 the receipt fails closed before consuming confirmation input. A confirmation is followed by the unified plan validation, and the
 prepared executor repeats target identity, cached-evidence, Git, and
-agent-state checks immediately before mutation.
+agent-state checks immediately before mutation. A non-cancellation error while
+reading confirmation input is surfaced as `state: "failed"`,
+`requested: true`, reason `confirmation_failed` instead of being collapsed into
+a cancellation, and fails the run.
 
 ### Shape
 

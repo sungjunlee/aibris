@@ -283,6 +283,7 @@ var supportedReasonCodes = func() map[string]struct{} {
 		"cancelled_after_execution":        {},
 		"cancelled_during_confirmation":    {},
 		"confirmation_cancelled":           {},
+		"confirmation_failed":              {},
 		"invalid_confirmation":             {},
 		"not_confirmed":                    {},
 		"execution_not_recorded":           {},
