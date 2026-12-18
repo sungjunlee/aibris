@@ -12,6 +12,7 @@ import (
 
 	"github.com/sungjunlee/aibris/internal/cleaner"
 	"github.com/sungjunlee/aibris/internal/confirminput"
+	"github.com/sungjunlee/aibris/internal/testutil"
 	"github.com/sungjunlee/aibris/internal/types"
 )
 
@@ -148,6 +149,7 @@ func TestJSONConfirmationContextCancellationPreserved(t *testing.T) {
 func executeReceiptWithInput(t *testing.T, ctx context.Context, reader io.Reader, interactive bool) (Receipt, error) {
 	t.Helper()
 	home := t.TempDir()
+	testutil.SetHome(t, home)
 	item := types.DebrisInfo{
 		Path:     filepath.Join(home, "cache"),
 		ID:       "cache",
