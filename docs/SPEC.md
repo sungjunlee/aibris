@@ -568,6 +568,96 @@ Cross-category containment uses the same physical-component contract:
 8. Run the exact same scoped command after explicit approval, removing only
    `--dry-run`. Never replace it with plain `aibris clean`.
 
+## Output Streams and Diagnostics
+
+aibris writes output with Go's `fmt` and `os.Stdout`/`os.Stderr`; it has no
+logging framework and no log-level flag or environment variable. Messages use
+literal prefixes instead of severity filtering: `error:`, `warning:`,
+`scan:<tool>:`, and the classic low-age `Warning: --age ...` line. There is no
+log file, log format, or runtime level setting. Existing environment variables
+(`CODEX_HOME`, `AIBRIS_CODEX_HOMES`, `GOCACHE`, `GOENV`, `XDG_CONFIG_HOME`,
+`UV_CACHE_DIR`) select stores, caches, or ignore configuration; none configures
+logging.
+
+### Stream ownership
+
+- **stdout** carries the requested result. For human `scan`, that is the
+  `scan` header, summary, category breakdown, largest items, and `next`
+  suggestions. For `scan --json`, it is exactly one JSON document. For human
+  `clean`, it is the cleanup audit, review, target plan, prompts, receipts,
+  per-item `running`/`removing`/`removed`/`cleaned`/`failed` execution
+  progress, and worktree member progress. `clean --strip` plans and reports and
+  APFS snapshot output are also stdout. For `clean --dry-run --json` and
+  `clean --json`, stdout is only the versioned `clean_plan` or `clean_receipt`
+  document.
+- **stderr** carries diagnostics: usage and validation errors, fatal scan and
+  cleanup errors (`error: ...`, `error during cleanup: ...`), warnings
+  (`warning: ...` and the low-age `Warning: --age ...` line), rejected
+  `--protect-path` diagnostics, scanner provider failures, and human scan
+  progress. The human `scan` report also repeats partial-scan provider errors
+  inside its stdout summary, and `provider_errors` appears in JSON; stderr is
+  still where scanner diagnostics are written.
+
+### Human and JSON modes
+
+- Human `scan` and `clean` write human text only to stdout and progress or
+  diagnostics to stderr. Human-oriented formatting is not a compatibility
+  surface (see [COMPATIBILITY.md](COMPATIBILITY.md)).
+- `scan --json` writes one JSON document to stdout and attaches no progress
+  callback, so interactive scan progress and the non-interactive
+  `error: scanning ...` line are absent. Scanner diagnostics still go to
+  stderr: a successful scan normally has empty stderr, while an uncovered
+  Codex-home warning (`warning: Codex home is outside --root; not widening scan
+  scope`) or a partial provider failure (`scan:<tool>:<error>`) appears there.
+  A partial scan still emits its JSON inventory and exits 1.
+- `clean --json` strips human output from its result surfaces: its implicit
+  scan runs without scan progress and discards provider error lines, and
+  execution uses discarding output writers. Its stdout is only the JSON plan
+  or receipt; fatal failures are path-redacted `error: ...` lines on stderr
+  with no document. Operator diagnostics such as rejected `--protect-path`
+  entries and an uncovered Codex-home warning can still appear on stderr, and
+  an `--receipt-file` write failure is reported there after the receipt
+  document was emitted. Stable JSON success, redaction, and receipt contracts
+  remain in [JSON_SCHEMA.md](JSON_SCHEMA.md).
+
+### Scanner diagnostic formats
+
+Scanner provider failures use two distinct line formats:
+
+- `scan:<tool>:<error>` is written by the scanner aggregator for every failed
+  provider (`internal/scanner/scanner_aggregate.go`). `<tool>` is the
+  provider's `Name()`, for example `scan:codex:permission denied`. In human
+  scans the same failure also appears in the report summary as
+  `<tool> failed: <error>`; with `--diagnostics`, the experimental diagnostics
+  section and JSON `diagnostics` array record aggregate timing and error data.
+- `error: scanning <label>: <error>` is written by non-interactive scan
+  progress (`cmd/scan_progress.go`) for a `ScanProgressError` event. `<label>`
+  is the provider name except that the worktree provider's `Name()` is `codex`
+  while its progress label is `worktree`, so the line is
+  `error: scanning worktree: <error>`. Interactive terminals render the
+  spinner instead and do not print this line. Because progress is enabled for
+  human `scan` and human `clean` live scans, a failed provider on a
+  non-interactive stderr stream can produce both lines:
+  `scan:<tool>:<error>` and `error: scanning <label>: <error>`. `scan --json`
+  and the quiet `clean --json` scan attach no progress handler.
+
+Progress stream differences:
+
+- Human `scan` progress goes to stderr. On a TTY, `cmd/scan_progress.go`
+  renders a single-line spinner and a final `scanned` summary; off a TTY, only
+  provider failure lines (`error: scanning ...`) are written.
+- Human `clean` live scans use the same stderr progress printer. Cleanup
+  execution progress (`running ...`, `removing ...`, `removed: ...`,
+  `cleaned: ...`, `failed: ...`, and `removing`/`removed worktree member`
+  lines) writes to stdout instead, while per-item execution errors
+  (`error: ...`) and command-fallback warnings (`warning: cleanup command ...
+  not found; falling back to path removal ...`) go to stderr. `clean --strip`
+  prints its `stripping ...` progress and strip report to stdout, with failure
+  diagnostics also reported on stderr.
+- JSON modes never mix progress with the document: `scan --json` has no
+  progress handler, and `clean --json` runs its implicit scan and execution
+  quiet with stdout reserved for the single JSON document.
+
 ## Supported Categories
 
 | Category | Default clean | Tools | Default locations |

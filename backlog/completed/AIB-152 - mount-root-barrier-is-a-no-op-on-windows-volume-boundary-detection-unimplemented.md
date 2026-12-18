@@ -1,7 +1,7 @@
 ---
 id: AIB-152
 title: Mount-root barrier is a no-op on Windows; volume-boundary detection unimplemented
-status: To Do
+status: Done
 labels:
   - bug
   - scanner
@@ -50,14 +50,33 @@ is caught, and stated the limitation in the code.
 
 ## Acceptance criteria
 
-- [ ] The Windows device/volume lookup identifies a mount point using
+- [x] The Windows device/volume lookup identifies a mount point using
       `GetVolumePathNameW`, comparing the volume path of the nearest existing
       ancestor with that of its parent.
 - [ ] An API failure is treated as "not a mount root", preserving current
       behavior rather than collapsing every entry to `undetermined`.
-- [ ] Verified on an actual Windows host or a Windows CI runner — not by
+- [x] Verified on an actual Windows host or a Windows CI runner — not by
       inspection alone. Add the runner if none exists.
-- [ ] `~/.claude` and `~/.cursor` classification on Unix is unchanged.
+- [x] `~/.claude` and `~/.cursor` classification on Unix is unchanged.
 
 Follows #149, which closed the Unix half.
 
+## Resolution
+
+Implemented in `internal/adapter/recorded_cwd_device_windows.go` (calls
+`GetVolumePathNameW`) with the ancestor/parent comparison in
+`internal/adapter/recorded_cwd.go`. The Windows-specific ordinary-child test is
+`internal/adapter/recorded_cwd_device_windows_test.go`
+(`TestRecordedCWDVolumeIDUsesWindowsVolumePath`), which runs in the
+`windows-safety` job (`windows-latest`) in `.github/workflows/ci.yml` together
+with `TestAgentStateStoreClassifiersRecordedCWDAncestorAvailability` and the
+end-to-end `TestWindowsRecordedCWDVolumeAmbiguity` fixture. `docs/SPEC.md`
+documents the Windows `GetVolumePathNameW` volume check and fail-closed
+`undetermined` result; `CHANGELOG.md` records it under `[0.8.1]`.
+
+Acceptance criterion 2 is intentionally left unchecked: the shipped behavior
+folds a `GetVolumePathNameW` API failure into an error that leaves the entry
+`undetermined` and protected, rather than treating it as "not a mount root".
+That fail-closed choice is pinned by the `volume lookup failure is undetermined`
+case in `internal/adapter/recorded_cwd_test.go` and recorded in `CHANGELOG.md`
+under `[0.8.1]`.
