@@ -55,8 +55,11 @@ is caught, and stated the limitation in the code.
       ancestor with that of its parent.
 - [ ] An API failure is treated as "not a mount root", preserving current
       behavior rather than collapsing every entry to `undetermined`.
-- [x] Verified on an actual Windows host or a Windows CI runner — not by
-      inspection alone. Add the runner if none exists.
+- [ ] Verified on an actual Windows host or a Windows CI runner — not by
+      inspection alone. Add the runner if none exists. Pending verification of
+      a successful `windows-safety` run: the runner and tests are configured in
+      `.github/workflows/ci.yml`, but no successful native execution is
+      recorded in this repository.
 - [x] `~/.claude` and `~/.cursor` classification on Unix is unchanged.
 
 Follows #149, which closed the Unix half.
@@ -70,7 +73,9 @@ Implemented in `internal/adapter/recorded_cwd_device_windows.go` (calls
 (`TestRecordedCWDVolumeIDUsesWindowsVolumePath`), which runs in the
 `windows-safety` job (`windows-latest`) in `.github/workflows/ci.yml` together
 with `TestAgentStateStoreClassifiersRecordedCWDAncestorAvailability` and the
-end-to-end `TestWindowsRecordedCWDVolumeAmbiguity` fixture. `docs/SPEC.md`
+end-to-end `TestWindowsRecordedCWDVolumeAmbiguity` fixture; a successful native
+Windows CI run has not been recorded in this repository, so the verification
+acceptance criterion remains pending. `docs/SPEC.md`
 documents the Windows `GetVolumePathNameW` volume check and fail-closed
 `undetermined` result; `CHANGELOG.md` records it under `[0.8.1]`.
 

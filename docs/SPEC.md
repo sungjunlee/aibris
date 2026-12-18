@@ -600,9 +600,10 @@ logging.
 
 ### Human and JSON modes
 
-- Human `scan` and `clean` write human text only to stdout and progress or
-  diagnostics to stderr. Human-oriented formatting is not a compatibility
-  surface (see [COMPATIBILITY.md](COMPATIBILITY.md)).
+- Human `scan` and `clean` write human text to stdout. Human `scan` progress
+  writes to stderr; human `clean` cleanup-execution progress writes to stdout,
+  while diagnostics go to stderr. Human-oriented formatting is not a
+  compatibility surface (see [COMPATIBILITY.md](COMPATIBILITY.md)).
 - `scan --json` writes one JSON document to stdout and attaches no progress
   callback, so interactive scan progress and the non-interactive
   `error: scanning ...` line are absent. Scanner diagnostics still go to
@@ -613,8 +614,10 @@ logging.
 - `clean --json` strips human output from its result surfaces: its implicit
   scan runs without scan progress and discards provider error lines, and
   execution uses discarding output writers. Its stdout is only the JSON plan
-  or receipt; fatal failures are path-redacted `error: ...` lines on stderr
-  with no document. Operator diagnostics such as rejected `--protect-path`
+  or receipt; fatal failures are `error: ...` lines on stderr with no document
+  and are path-redacted except that `--receipt-file` preparation errors are
+  forwarded verbatim and can contain explicit filesystem paths. Operator
+  diagnostics such as rejected `--protect-path`
   entries and an uncovered Codex-home warning can still appear on stderr, and
   an `--receipt-file` write failure is reported there after the receipt
   document was emitted. Stable JSON success, redaction, and receipt contracts
@@ -622,7 +625,9 @@ logging.
 
 ### Scanner diagnostic formats
 
-Scanner provider failures use two distinct line formats:
+Debris provider failures use two distinct line formats (retention provider
+failures are collected separately and shown through the retention report
+instead):
 
 - `scan:<tool>:<error>` is written by the scanner aggregator for every failed
   provider (`internal/scanner/scanner_aggregate.go`). `<tool>` is the
@@ -643,9 +648,12 @@ Scanner provider failures use two distinct line formats:
 
 Progress stream differences:
 
-- Human `scan` progress goes to stderr. On a TTY, `cmd/scan_progress.go`
-  renders a single-line spinner and a final `scanned` summary; off a TTY, only
-  provider failure lines (`error: scanning ...`) are written.
+- Human `scan` progress goes to stderr. When interactive detection treats
+  stderr as a terminal, `cmd/scan_progress.go` renders a single-line spinner
+  and a final `scanned` summary; the detection checks for a character device,
+  so it is approximate and can include non-TTY character devices. When stderr
+  is not interactive, only provider failure lines (`error: scanning ...`) are
+  written.
 - Human `clean` live scans use the same stderr progress printer. Cleanup
   execution progress (`running ...`, `removing ...`, `removed: ...`,
   `cleaned: ...`, `failed: ...`, and `removing`/`removed worktree member`
