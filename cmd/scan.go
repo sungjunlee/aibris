@@ -88,7 +88,10 @@ var scanCmd = &cobra.Command{
 		}
 
 		writeLastScanCache(roots, scanner.DefaultScanner.ProviderIdentity(), result, len(scanRoots) > 0)
-		printHumanScanResult(ctx, result)
+		if err := printHumanScanResult(ctx, result); err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			os.Exit(1)
+		}
 		if result.Partial() {
 			os.Exit(1)
 		}
@@ -114,11 +117,15 @@ func isTerminal(file *os.File) bool {
 	return stat.Mode()&os.ModeCharDevice != 0
 }
 
-func printHumanScanResult(ctx context.Context, r *types.ScanResult) {
-	view := scanreport.FromResult(r, scanreport.DefaultCleanPolicy())
+func printHumanScanResult(ctx context.Context, r *types.ScanResult) error {
+	view, err := scanreport.FromResult(r, scanreport.DefaultCleanPolicy())
+	if err != nil {
+		return err
+	}
 	addScanAPFSSnapshotWarning(&view, runtime.GOOS, listLocalAPFSSnapshots)
 	view.CodexActivity = codexActivityNotice(ctx, r.Worktrees)
 	scanreport.WriteHuman(os.Stdout, view)
+	return nil
 }
 
 func addScanAPFSSnapshotWarning(view *scanreport.View, goos string, list func() (int, error)) {

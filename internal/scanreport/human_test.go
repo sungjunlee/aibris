@@ -49,7 +49,7 @@ func TestWriteHumanFixtureRendersFromView(t *testing.T) {
 		},
 	}
 
-	view := FromResult(r, testPolicy())
+	view := mustFromResult(t, r, testPolicy())
 	var buf bytes.Buffer
 	WriteHuman(&buf, view)
 	got := buf.String()
@@ -117,7 +117,7 @@ func TestWriteHumanNamesOfficialCacheAgeRelax(t *testing.T) {
 	policy := testPolicy()
 	policy.RelaxCacheAge = true
 	var buf bytes.Buffer
-	WriteHuman(&buf, FromResult(r, policy))
+	WriteHuman(&buf, mustFromResult(t, r, policy))
 	got := buf.String()
 	for _, want := range []string{
 		"reclaimable  100 B by default (estimate)",
@@ -137,7 +137,7 @@ func TestWriteHumanNamesOfficialCacheAgeRelax(t *testing.T) {
 
 	policy.PressureDevice = "disk1s1"
 	buf.Reset()
-	WriteHuman(&buf, FromResult(r, policy))
+	WriteHuman(&buf, mustFromResult(t, r, policy))
 	auto := buf.String()
 	for _, want := range []string{
 		"caches on the home volume count at any age (volume nearly full)",
@@ -153,7 +153,7 @@ func TestWriteHumanNamesOfficialCacheAgeRelax(t *testing.T) {
 	policy.RelaxCacheAge = false
 	policy.PressureDevice = ""
 	buf.Reset()
-	WriteHuman(&buf, FromResult(r, policy))
+	WriteHuman(&buf, mustFromResult(t, r, policy))
 	plain := buf.String()
 	if strings.Contains(plain, "count at any age") {
 		t.Errorf("non-critical scan named cache age relax:\n%s", plain)
@@ -172,7 +172,7 @@ func TestWriteHumanPartialDisablesCleanup(t *testing.T) {
 		},
 	}
 	var buf bytes.Buffer
-	WriteHuman(&buf, FromResult(r, testPolicy()))
+	WriteHuman(&buf, mustFromResult(t, r, testPolicy()))
 	got := buf.String()
 	for _, want := range []string{
 		"incomplete   results are partial",
@@ -209,7 +209,7 @@ func TestWriteHumanRetentionAndDiagnostics(t *testing.T) {
 		},
 	}
 	var buf bytes.Buffer
-	WriteHuman(&buf, FromResult(r, testPolicy()))
+	WriteHuman(&buf, mustFromResult(t, r, testPolicy()))
 	got := buf.String()
 	for _, want := range []string{
 		"retention (protected content, read-only)",

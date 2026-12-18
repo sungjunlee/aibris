@@ -1,6 +1,7 @@
 package scanreport
 
 import (
+	"fmt"
 	"os"
 	"time"
 
@@ -10,9 +11,16 @@ import (
 
 // StripEstimate is the strippable-byte total clean --strip would reclaim
 // from the current working directory.
-func StripEstimate(items []types.DebrisInfo, opts types.PruneOptions) int64 {
-	cwd, _ := os.Getwd()
-	return stripEstimateForCWD(items, opts, cwd)
+func StripEstimate(items []types.DebrisInfo, opts types.PruneOptions) (int64, error) {
+	return stripEstimateWithGetwd(items, opts, os.Getwd)
+}
+
+func stripEstimateWithGetwd(items []types.DebrisInfo, opts types.PruneOptions, getwd func() (string, error)) (int64, error) {
+	cwd, err := getwd()
+	if err != nil {
+		return 0, fmt.Errorf("getting current working directory: %w", err)
+	}
+	return stripEstimateForCWD(items, opts, cwd), nil
 }
 
 func stripEstimateForCWD(items []types.DebrisInfo, opts types.PruneOptions, cwd string) int64 {

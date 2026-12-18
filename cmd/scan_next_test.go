@@ -45,7 +45,10 @@ func TestPrintHumanScanResultNextUsesReclaimLadder(t *testing.T) {
 
 func TestReviewOnlyWorktreesStayOffCleanupFlags(t *testing.T) {
 	plain, items := reviewOnlyScanFixture(t)
-	view := scanreport.New(items, scanreport.DefaultCleanPolicy())
+	view, err := scanreport.New(items, scanreport.DefaultCleanPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
 	output := captureOutput(func() {
 		scanreport.WriteNext(os.Stdout, view)
 	})

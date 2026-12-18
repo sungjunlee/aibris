@@ -68,7 +68,7 @@ func TestScanReclaimUsesApparentBytesAcrossProviders(t *testing.T) {
 		t.Errorf("scan totals = %d, %d; want %d", result.TotalSize, result.PhysicalTotalBytes, 2*size)
 	}
 	policy := testPolicy()
-	view := FromResult(result, policy)
+	view := mustFromResult(t, result, policy)
 	if view.DefaultCleanSize != 2*size || SizeByLabel(view.ReclaimPaths, labelDefaultDelete) != 2*size {
 		t.Errorf("reclaim = %d, %v; want apparent %d", view.DefaultCleanSize, view.ReclaimPaths, 2*size)
 	}
