@@ -604,20 +604,25 @@ logging.
   writes to stderr; human `clean` cleanup-execution progress writes to stdout,
   while diagnostics go to stderr. Human-oriented formatting is not a
   compatibility surface (see [COMPATIBILITY.md](COMPATIBILITY.md)).
-- `scan --json` writes one JSON document to stdout and attaches no progress
-  callback, so interactive scan progress and the non-interactive
+- `scan --json` writes one JSON document to stdout for complete or partial
+  inventories. It attaches no progress callback, so interactive scan progress
+  and the non-interactive
   `error: scanning ...` line are absent. Scanner diagnostics still go to
   stderr: a successful scan normally has empty stderr, while an uncovered
   Codex-home warning (`warning: Codex home is outside --root; not widening scan
   scope`) or a partial provider failure (`scan:<tool>:<error>`) appears there.
-  A partial scan still emits its JSON inventory and exits 1.
+  Recoverable provider failures yield a partial inventory and exit status 1.
+  Fatal root validation errors, cancellation, or deadline expiry can end
+  `scan` without a JSON document or human summary.
 - `clean --json` strips human output from its result surfaces: its implicit
   scan runs without scan progress and discards provider error lines, and
   execution uses discarding output writers. Its stdout is only the JSON plan
-  or receipt; fatal failures are `error: ...` lines on stderr with no document
-  and are path-redacted except that `--receipt-file` preparation errors are
-  forwarded verbatim and can contain explicit filesystem paths. Operator
-  diagnostics such as rejected `--protect-path`
+  or receipt. After flag parsing, fatal errors that prevent the JSON handler
+  from emitting a document appear as `error: ...` lines on stderr. The handler
+  redacts paths from these errors except that
+  `--receipt-file` preparation errors are forwarded verbatim and can contain
+  paths. Cobra/pflag parsing errors use `Error:` and can echo paths from
+  invalid flag values. Operator diagnostics such as rejected `--protect-path`
   entries and an uncovered Codex-home warning can still appear on stderr, and
   an `--receipt-file` write failure is reported there after the receipt
   document was emitted. Stable JSON success, redaction, and receipt contracts
@@ -632,7 +637,7 @@ instead):
 - `scan:<tool>:<error>` is written by the scanner aggregator for every failed
   provider (`internal/scanner/scanner_aggregate.go`). `<tool>` is the
   provider's `Name()`, for example `scan:codex:permission denied`. In human
-  scans the same failure also appears in the report summary as
+  scans with partial results, recoverable failures also appear in the summary as
   `<tool> failed: <error>`; with `--diagnostics`, the experimental diagnostics
   section and JSON `diagnostics` array record aggregate timing and error data.
 - `error: scanning <label>: <error>` is written by non-interactive scan
