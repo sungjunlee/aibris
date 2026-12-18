@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"time"
 
@@ -123,7 +124,21 @@ func decisionReasonDescription(code DecisionReasonCode) string {
 }
 
 func buildGuidedCleanState(ctx context.Context, result *types.ScanResult, source scanSource, minIdleAge time.Duration, reason string) (guidedCleanState, error) {
-	cwd, _ := os.Getwd()
+	return buildGuidedCleanStateWithGetwd(ctx, result, source, minIdleAge, reason, os.Getwd)
+}
+
+func buildGuidedCleanStateWithGetwd(
+	ctx context.Context,
+	result *types.ScanResult,
+	source scanSource,
+	minIdleAge time.Duration,
+	reason string,
+	getwd func() (string, error),
+) (guidedCleanState, error) {
+	cwd, err := getwd()
+	if err != nil {
+		return guidedCleanState{}, fmt.Errorf("getting current working directory: %w", err)
+	}
 	activity := loadCodexActivityIndex(ctx)
 	opts := worktree.BuildGuidedCleanStateOptions{
 		CurrentWorkingDirectory: cwd,
