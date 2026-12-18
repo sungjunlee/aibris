@@ -39,6 +39,23 @@ func TestValidateForExecutionUsesPlanLiteralWithoutRebuild(t *testing.T) {
 			now: now,
 		},
 		{
+			name: "exact observed boundary is still fresh",
+			plan: UnifiedCleanupPlan{Evidence: CleanupPlanEvidence{
+				ObservedAt: now,
+				MaxAge:     time.Minute,
+			}},
+			now: now,
+		},
+		{
+			name: "future observed time is stale",
+			plan: UnifiedCleanupPlan{Evidence: CleanupPlanEvidence{
+				ObservedAt: now.Add(time.Second),
+				MaxAge:     time.Minute,
+			}},
+			now:     now,
+			wantErr: ErrStaleCleanupPlanEvidence,
+		},
+		{
 			name: "stale evidence",
 			plan: UnifiedCleanupPlan{Evidence: CleanupPlanEvidence{
 				ObservedAt: now.Add(-2 * time.Minute),
@@ -54,6 +71,21 @@ func TestValidateForExecutionUsesPlanLiteralWithoutRebuild(t *testing.T) {
 			}},
 			now:     now,
 			wantErr: ErrStaleCleanupPlanEvidence,
+		},
+		{
+			name: "future observed time with zero max age is unaffected",
+			plan: UnifiedCleanupPlan{Evidence: CleanupPlanEvidence{
+				ObservedAt: now.Add(time.Hour),
+			}},
+			now: now,
+		},
+		{
+			name: "future observed time with negative max age is unaffected",
+			plan: UnifiedCleanupPlan{Evidence: CleanupPlanEvidence{
+				ObservedAt: now.Add(time.Hour),
+				MaxAge:     -time.Minute,
+			}},
+			now: now,
 		},
 		{
 			name: "partial scan evidence",
