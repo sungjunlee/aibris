@@ -571,12 +571,12 @@ Cross-category containment uses the same physical-component contract:
 ## Output Streams and Diagnostics
 
 aibris writes output with Go's `fmt` and `os.Stdout`/`os.Stderr`; it has no
-logging framework and no log-level flag or environment variable. Messages use
-literal prefixes instead of severity filtering: `error:`, `warning:`,
+logging framework and no log-level flag or environment variable. Some
+diagnostics use literal prefixes such as `error:`, `warning:`,
 `scan:<tool>:`, and the classic low-age `Warning: --age ...` line. There is no
-log file, log format, or runtime level setting. Existing environment variables
-(`CODEX_HOME`, `AIBRIS_CODEX_HOMES`, `GOCACHE`, `GOENV`, `XDG_CONFIG_HOME`,
-`UV_CACHE_DIR`) select stores, caches, or ignore configuration; none configures
+log file, log format, or runtime level setting. Environment variables such as
+`CODEX_HOME`, `AIBRIS_CODEX_HOMES`, `GOCACHE`, `GOENV`, `XDG_CONFIG_HOME`, and
+`UV_CACHE_DIR` select stores, caches, or ignore configuration. None configures
 logging.
 
 ### Stream ownership
@@ -584,7 +584,8 @@ logging.
 - **stdout** carries the requested result. For human `scan`, that is the
   `scan` header, summary, category breakdown, largest items, and `next`
   suggestions. For `scan --json`, it is exactly one JSON document. For human
-  `clean`, it is the cleanup audit, review, target plan, prompts, receipts,
+  `clean`, it includes scan cache notices (`using last scan from ... ago` or
+  `scanning again: ...`), the cleanup audit, review, target plan, prompts, receipts,
   per-item `running`/`removing`/`removed`/`cleaned`/`failed` execution
   progress, and worktree member progress. `clean --strip` plans and reports and
   APFS snapshot output are also stdout. For `clean --dry-run --json` and
@@ -625,7 +626,11 @@ logging.
   invalid flag values. Operator diagnostics such as rejected `--protect-path`
   entries and an uncovered Codex-home warning can still appear on stderr, and
   an `--receipt-file` write failure is reported there after the receipt
-  document was emitted. Stable JSON success, redaction, and receipt contracts
+  document was emitted. If execution returns an error or the receipt status
+  is not `succeeded`, `clean --json` prints
+  `error: cleanup execution did not succeed` to stderr after writing the
+  receipt and exits with status 1.
+  Stable JSON success, redaction, and receipt contracts
   remain in [JSON_SCHEMA.md](JSON_SCHEMA.md).
 
 ### Scanner diagnostic formats
