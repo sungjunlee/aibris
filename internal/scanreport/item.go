@@ -122,7 +122,8 @@ func physicalUnitIndex(paths *cleaner.PathComparisons, item types.DebrisInfo, un
 func physicalUnitOwns(paths *cleaner.PathComparisons, unit, item types.DebrisInfo, itemPath string, itemOK bool) bool {
 	unitPath, unitOK := paths.TargetPathKey(unit.Path)
 	if unitOK && itemOK {
-		return paths.EqualOrContains(unitPath, itemPath)
+		relation, ok := paths.LogicalRelation(unitPath, itemPath)
+		return ok && (relation == cleaner.CleanupOverlapExact || relation == cleaner.CleanupOverlapDescendant)
 	}
 	return unit.Path == item.Path && unit.ID == item.ID
 }
