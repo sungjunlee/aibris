@@ -120,6 +120,9 @@ func (s *PathComparisons) groupKey(path string) string {
 
 // Hard links overlap for safety, but removing one entry leaves the other.
 func (s *PathComparisons) sameTarget(a, b *overlapPath) bool {
+	if a == b || a.path == b.path {
+		return true
+	}
 	if !a.equal(b) {
 		return false
 	}

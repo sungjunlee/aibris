@@ -205,10 +205,14 @@ func BuildCleanupOverlapComponents(
 				continue
 			}
 			relation, overlaps := paths.LogicalRelation(safety.CanonicalPath, path)
-			if match, matched := cleanupSafetyMatchForInput(safety.Matches, input.Item); matched &&
-				match.Relation == OverlapRelationAmbiguous {
-				relation = CleanupOverlapAmbiguous
-				overlaps = true
+			if match, matched := cleanupSafetyMatchForInput(safety.Matches, input.Item); matched {
+				switch {
+				case match.Relation == OverlapRelationAmbiguous:
+					relation, overlaps = CleanupOverlapAmbiguous, true
+				case !overlaps && match.Relation == OverlapRelationExact:
+					// A hard-linked protecting entry still explains a refusal.
+					relation, overlaps = CleanupOverlapExact, true
+				}
 			}
 			if !overlaps {
 				continue

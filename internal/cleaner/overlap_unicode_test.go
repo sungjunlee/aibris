@@ -183,7 +183,31 @@ func TestOverlapHardLinkedFileTargets(t *testing.T) {
 				t.Fatalf("normalized targets = %+v, want %d entries", got, want)
 			}
 			checkOverlapRefusal(t, first, second, true, OverlapSafetyProtectedExact)
+			if _, ok := CleanupLogicalRelation(first, second); ok != alias {
+				t.Errorf("logical exact relation = %v, want %v", ok, alias)
+			}
+			checkHardLinkAuditRows(t, got, first, second)
 		})
+	}
+}
+
+// Evidence rows stay with their own directory entry, while a hard-linked
+// protecting entry still explains the owner's refusal.
+func checkHardLinkAuditRows(t *testing.T, targets []types.DebrisInfo, first, second string) {
+	t.Helper()
+	plan := buildOverlapTestPlan(t, nil, targets, nil)
+	for _, component := range BuildCleanupOverlapComponents(plan, defaultCleanupOverlapLogicalInputs(targets, nil)) {
+		if len(component.LogicalRows) != 1 || component.LogicalRows[0].Item.Path != component.Owner.Path {
+			t.Errorf("component %q rows = %+v, want only its owner", component.Owner.Path, component.LogicalRows)
+		}
+	}
+
+	state := overlapAgentStateItem(second, types.EntryClassLive)
+	owner := []types.DebrisInfo{{Path: first}}
+	plan = buildOverlapTestPlan(t, []types.DebrisInfo{state}, owner, nil)
+	components := BuildCleanupOverlapComponents(plan, defaultCleanupOverlapLogicalInputs(owner, []types.DebrisInfo{state}))
+	if len(components) != 1 || len(components[0].LogicalRows) != 2 {
+		t.Fatalf("refused hard-link component = %+v, want owner and protecting rows", components)
 	}
 }
 

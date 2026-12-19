@@ -53,10 +53,15 @@ func CleanupLogicalRelation(ownerPath, rowPath string) (CleanupOverlapRelation, 
 	return NewPathComparisons().LogicalRelation(filepath.Clean(ownerPath), filepath.Clean(rowPath))
 }
 
+// LogicalRelation scopes evidence rows to mutation entries. Unlike the
+// safety relation, distinct hard links to one file do not overlap here.
 func (s *PathComparisons) LogicalRelation(ownerPath, rowPath string) (CleanupOverlapRelation, bool) {
 	relation, _ := s.relation(ownerPath, rowPath)
 	switch relation {
 	case OverlapRelationExact:
+		if !s.sameTarget(s.lookup(ownerPath), s.lookup(rowPath)) {
+			return "", false
+		}
 		return CleanupOverlapExact, true
 	case OverlapRelationAgentStateDescendant:
 		return CleanupOverlapDescendant, true
