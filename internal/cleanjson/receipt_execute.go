@@ -151,6 +151,14 @@ func receiptTargetIndexForItem(components []SnapshotComponent, item types.Debris
 			return i, true
 		}
 	}
+	// The group key can use a different spelling than the chosen owner.
+	// Only probe filesystem identity when the common string lookup misses.
+	paths := cleaner.NewPathComparisons()
+	for i, component := range components {
+		if relation, _ := paths.LogicalRelation(component.Key, path); relation == cleaner.CleanupOverlapExact {
+			return i, true
+		}
+	}
 	return 0, false
 }
 

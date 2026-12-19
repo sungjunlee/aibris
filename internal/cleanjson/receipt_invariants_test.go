@@ -3,6 +3,7 @@ package cleanjson
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -21,6 +22,48 @@ func TestReceiptPreparedOrderRejectsMissingIdentity(t *testing.T) {
 	_, err := orderReceiptPreparedTargets(prepared, map[string]string{})
 	if err == nil || !strings.Contains(err.Error(), "execution receipt invariant") {
 		t.Fatalf("missing prepared identity accepted: %v", err)
+	}
+}
+
+func TestReceiptBindsOwnerWithDifferentComponentSpelling(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	owner := types.DebrisInfo{ID: "owner", Path: filepath.Join(home, "cache")}
+	if err := os.Mkdir(owner.Path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Supply an alias directly as the snapshot key to simulate two APFS
+	// spellings of one directory even on case-sensitive filesystems.
+	alias := filepath.Join(home, "alias")
+	if err := os.Symlink(owner.Path, alias); err != nil {
+		t.Skipf("directory symlink unavailable: %v", err)
+	}
+	components := []SnapshotComponent{{Key: home}, {Key: alias, Owner: owner}}
+	key := RowIdentityKey(owner)
+	ids, err := receiptTargetIDsForPrepared(components, []PreparedTarget{{Item: owner, ReceiptTargetKey: key}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ids[key]; got != "target-2" {
+		t.Fatalf("prepared target ID = %q, want target-2", got)
+	}
+	if got := receiptInventory(components)[0].TargetID; got != "target-2" {
+		t.Fatalf("inventory target ID = %q, want target-2", got)
+	}
+}
+
+func TestReceiptDoesNotBindDistinctHardLink(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	path, link := filepath.Join(home, "log"), filepath.Join(home, "other")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(path, link); err != nil {
+		t.Skipf("hard link unavailable: %v", err)
+	}
+	if id := receiptTargetIDForItem([]SnapshotComponent{{Key: path}}, types.DebrisInfo{Path: link}); id != "" {
+		t.Fatalf("distinct hard link bound to %q", id)
 	}
 }
 
