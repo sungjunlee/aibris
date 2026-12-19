@@ -156,6 +156,37 @@ func checkAliasTargets(t *testing.T, first, second string, alias bool) {
 	}
 }
 
+func TestOverlapHardLinkedFileTargets(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	first := filepath.Join(home, "café.log")
+	if err := os.WriteFile(first, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"other.log", "CAFÉ.log", "cafe\u0301.log"} {
+		t.Run(name, func(t *testing.T) {
+			second := filepath.Join(home, name)
+			err := os.Link(first, second)
+			// A filesystem that resolves this spelling to the original
+			// entry refuses to create a second link at that name.
+			alias := os.IsExist(err)
+			if err != nil && !alias {
+				t.Fatal(err)
+			}
+			items := []types.DebrisInfo{{Path: first}, {Path: second}}
+			want := 2
+			if alias {
+				want = 1
+			}
+			got := NormalizeTargets(items)
+			if len(got) != want || !alias && (got[0].Path != first || got[1].Path != second) {
+				t.Fatalf("normalized targets = %+v, want %d entries", got, want)
+			}
+			checkOverlapRefusal(t, first, second, true, OverlapSafetyProtectedExact)
+		})
+	}
+}
+
 func TestOverlapDifferentDepthAlias(t *testing.T) {
 	home := t.TempDir()
 	testutil.SetHome(t, home)

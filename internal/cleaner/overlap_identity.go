@@ -108,7 +108,7 @@ func (s *PathComparisons) groupKey(path string) string {
 		return p.group
 	}
 	for _, existing := range s.representatives {
-		if existing.equal(p) {
+		if s.sameTarget(existing, p) {
 			p.group = existing.path
 			return p.group
 		}
@@ -116,6 +116,35 @@ func (s *PathComparisons) groupKey(path string) string {
 	p.group = path
 	s.representatives = append(s.representatives, p)
 	return path
+}
+
+// Hard links overlap for safety, but removing one entry leaves the other.
+func (s *PathComparisons) sameTarget(a, b *overlapPath) bool {
+	if !a.equal(b) {
+		return false
+	}
+	if a.info == nil || b.info == nil || a.info.IsDir() {
+		return true
+	}
+	dir := filepath.Dir(a.path)
+	if !a.sameSpelling(b, runtime.GOOS) || !s.Equal(dir, filepath.Dir(b.path)) {
+		return false
+	}
+	left, right := filepath.Base(a.path), filepath.Base(b.path)
+	if left == right {
+		return true
+	}
+	// Even fold-equivalent names can be separate links on a case-sensitive volume.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	var foundLeft, foundRight bool
+	for _, entry := range entries {
+		foundLeft = foundLeft || entry.Name() == left
+		foundRight = foundRight || entry.Name() == right
+	}
+	return !foundLeft || !foundRight
 }
 
 func (s *PathComparisons) seed(identity canonicalPathIdentity) {
