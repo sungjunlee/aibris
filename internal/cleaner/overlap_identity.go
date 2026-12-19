@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"unicode/utf8"
 )
 
 type canonicalPathIdentity struct {
@@ -51,23 +52,98 @@ func (identity canonicalPathIdentity) matches(current canonicalPathIdentity) err
 	return nil
 }
 
-// pathsEqualForIdentity compares two paths for identity purposes, using
-// case-insensitive comparison on Windows where the filesystem is case-insensitive.
+// pathsEqualForIdentity is the spelling check. Existing objects must also
+// pass SameFile, including on case-sensitive macOS and Windows volumes.
 func pathsEqualForIdentity(a, b string) bool {
-	if runtime.GOOS == "windows" {
-		return strings.EqualFold(a, b)
+	return overlapSpellingsEqual(a, b, runtime.GOOS)
+}
+
+func overlapSpellingsEqual(a, b, platform string) bool {
+	if a == b {
+		return true
 	}
-	return a == b
+	if platform != "darwin" && platform != "windows" {
+		return false
+	}
+	if !utf8.ValidString(a) || !utf8.ValidString(b) {
+		return false
+	}
+	return strings.EqualFold(canonicalDecomposition(a), canonicalDecomposition(b))
+}
+
+// Keep stat results local to a comparison or plan. Revalidation must never
+// reuse filesystem evidence from a previous plan.
+type overlapStats struct {
+	files map[string]os.FileInfo
+	err   error
+}
+
+func newOverlapStats() *overlapStats {
+	return &overlapStats{files: make(map[string]os.FileInfo)}
+}
+
+func (s *overlapStats) stat(path string) os.FileInfo {
+	if info, ok := s.files[path]; ok {
+		return info
+	}
+	info, err := os.Stat(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) && s.err == nil {
+		s.err = err
+	}
+	s.files[path] = info
+	return info
+}
+
+func (s *overlapStats) equal(a, b string) bool {
+	if a == b {
+		return true
+	}
+	if filepath.IsAbs(a) && filepath.IsAbs(b) {
+		left, right := s.stat(a), s.stat(b)
+		if left != nil && right != nil {
+			return os.SameFile(left, right)
+		}
+	}
+	return pathsEqualForIdentity(a, b)
+}
+
+// Compare only the prospective owner to each ancestor. A shared ancestor
+// of two siblings is not evidence of containment.
+func (s *overlapStats) contains(parent, child string) bool {
+	for {
+		next := filepath.Dir(child)
+		if next == child || child == ".." {
+			return false
+		}
+		if s.equal(parent, next) {
+			return true
+		}
+		child = next
+	}
+}
+
+// PathContains reports strict containment, excluding aliases of the parent.
+func PathContains(parent, child string) bool {
+	return newOverlapStats().strictlyContains(filepath.Clean(parent), filepath.Clean(child))
+}
+
+func (s *overlapStats) strictlyContains(parent, child string) bool {
+	return !s.equal(parent, child) && s.contains(parent, child)
 }
 
 func canonicalOverlapRelation(target, agentState string) (OverlapSafetyRelation, bool) {
-	if target == agentState {
+	stats := newOverlapStats()
+	return stats.relation(filepath.Clean(target), filepath.Clean(agentState))
+}
+
+func (s *overlapStats) relation(target, agentState string) (OverlapSafetyRelation, bool) {
+	if s.equal(target, agentState) {
 		return OverlapRelationExact, true
 	}
-	if PathContains(agentState, target) {
+	if s.contains(agentState, target) {
 		return OverlapRelationAgentStateAncestor, true
 	}
-	if PathContains(target, agentState) {
+	if s.contains(target, agentState) {
 		return OverlapRelationAgentStateDescendant, true
 	}
 	return "", false
@@ -82,8 +158,9 @@ func ambiguousAgentStateMayOverlap(
 		return false, nil
 	}
 
+	stats := newOverlapStats()
 	for _, targetPath := range []string{target.raw, target.canonical} {
-		if _, overlaps := canonicalOverlapRelation(targetPath, rawAgentState); overlaps {
+		if _, overlaps := stats.relation(targetPath, rawAgentState); overlaps {
 			return true, nil
 		}
 	}
@@ -93,14 +170,14 @@ func ambiguousAgentStateMayOverlap(
 		return false, fmt.Errorf("resolving %q: %w", rawAgentState, err)
 	}
 	if resolved == rawAgentState {
-		return false, nil
+		return false, stats.err
 	}
 	for _, targetPath := range []string{target.raw, target.canonical} {
-		if _, overlaps := canonicalOverlapRelation(targetPath, resolved); overlaps {
+		if _, overlaps := stats.relation(targetPath, resolved); overlaps {
 			return true, nil
 		}
 	}
-	return false, nil
+	return false, stats.err
 }
 
 func resolvePathWithUnresolvedSuffix(path string, symlinkDepth int) (string, error) {

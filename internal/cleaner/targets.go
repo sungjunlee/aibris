@@ -155,11 +155,12 @@ func NormalizeTargets(targets []types.DebrisInfo) []types.DebrisInfo {
 		return left.depth < right.depth
 	})
 
+	stats := newOverlapStats()
 	kept := make([]normalizedTarget, 0, len(candidates))
 	for _, candidate := range candidates {
 		nested := false
 		for _, parent := range kept {
-			if PathContains(parent.path, candidate.path) {
+			if stats.strictlyContains(parent.path, candidate.path) {
 				nested = true
 				break
 			}

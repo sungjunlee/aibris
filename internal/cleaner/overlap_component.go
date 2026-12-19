@@ -49,12 +49,13 @@ type CleanupOverlapComponent struct {
 }
 
 func CleanupLogicalRelation(ownerPath, rowPath string) (CleanupOverlapRelation, bool) {
-	switch {
-	case ownerPath == rowPath:
+	relation, _ := canonicalOverlapRelation(ownerPath, rowPath)
+	switch relation {
+	case OverlapRelationExact:
 		return CleanupOverlapExact, true
-	case PathContains(ownerPath, rowPath):
+	case OverlapRelationAgentStateDescendant:
 		return CleanupOverlapDescendant, true
-	case PathContains(rowPath, ownerPath):
+	case OverlapRelationAgentStateAncestor:
 		return CleanupOverlapAncestor, true
 	default:
 		return "", false
