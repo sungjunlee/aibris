@@ -243,12 +243,13 @@ func RejectReceiptSinkOverlap(path string, targets []types.DebrisInfo) error {
 }
 
 func rejectResolvedSinkOverlap(path, sink string, targets []types.DebrisInfo) error {
+	paths := cleaner.NewPathComparisons()
 	for _, target := range targets {
 		targetPath, ok := cleaner.TargetPathKey(target.Path)
 		if !ok {
 			continue
 		}
-		if sink == targetPath || cleaner.PathContains(targetPath, sink) {
+		if paths.EqualOrContains(targetPath, sink) {
 			return fmt.Errorf("receipt file %q is inside a cleanup target", path)
 		}
 	}

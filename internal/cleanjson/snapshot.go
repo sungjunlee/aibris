@@ -58,8 +58,9 @@ func SnapshotComponents(
 		})
 	}
 
+	paths := cleaner.NewPathComparisons()
 	for _, auditComponent := range auditComponents {
-		componentIndex, matched := planComponentForPath(auditComponent.CanonicalPath, plan.Components)
+		componentIndex, matched := planComponentForPath(paths, auditComponent.CanonicalPath, plan.Components)
 		if matched {
 			for _, row := range auditComponent.LogicalRows {
 				key := RowIdentityKey(row.Item)
@@ -113,7 +114,7 @@ func SnapshotComponents(
 			assigned[key]--
 			continue
 		}
-		componentIndex, matched := planComponentForPath(item.Path, plan.Components)
+		componentIndex, matched := planComponentForPath(paths, item.Path, plan.Components)
 		if !matched {
 			continue
 		}
@@ -139,42 +140,33 @@ func SnapshotComponents(
 	return components
 }
 
-func planComponentForPath(path string, components []PlanComponent) (int, bool) {
-	canonical, ok := cleaner.TargetPathKey(path)
+func planComponentForPath(paths *cleaner.PathComparisons, path string, components []PlanComponent) (int, bool) {
+	canonical, ok := paths.TargetPathKey(path)
 	if !ok {
 		return 0, false
 	}
+	// Prefer exact identity, then the nearest enclosing component, then
+	// the shallowest component contained in the inventory path.
+	parent, child := -1, -1
 	for i, component := range components {
-		if component.CanonicalPath == canonical {
+		relation, _ := paths.LogicalRelation(component.CanonicalPath, canonical)
+		switch relation {
+		case cleaner.CleanupOverlapExact:
 			return i, true
-		}
-	}
-	best := -1
-	bestDepth := -1
-	for i, component := range components {
-		if cleaner.PathContains(component.CanonicalPath, canonical) {
-			depth := cleaner.TargetPathDepth(component.CanonicalPath)
-			if depth > bestDepth {
-				best = i
-				bestDepth = depth
+		case cleaner.CleanupOverlapDescendant:
+			if parent < 0 || cleaner.TargetPathDepth(component.CanonicalPath) > cleaner.TargetPathDepth(components[parent].CanonicalPath) {
+				parent = i
+			}
+		case cleaner.CleanupOverlapAncestor:
+			if child < 0 || cleaner.TargetPathDepth(component.CanonicalPath) < cleaner.TargetPathDepth(components[child].CanonicalPath) {
+				child = i
 			}
 		}
 	}
-	if best >= 0 {
-		return best, true
+	if parent >= 0 {
+		return parent, true
 	}
-	best = -1
-	bestDepth = int(^uint(0) >> 1)
-	for i, component := range components {
-		if cleaner.PathContains(canonical, component.CanonicalPath) {
-			depth := cleaner.TargetPathDepth(component.CanonicalPath)
-			if depth < bestDepth {
-				best = i
-				bestDepth = depth
-			}
-		}
-	}
-	return best, best >= 0
+	return child, child >= 0
 }
 
 // RowIdentityKey identifies one logical JSON evidence row by its stable

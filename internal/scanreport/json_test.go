@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sungjunlee/aibris/internal/testutil"
 	"github.com/sungjunlee/aibris/internal/types"
 )
 
@@ -100,6 +101,30 @@ func TestEncodeJSONPublicSchemaFixture(t *testing.T) {
 	}
 	if _, ok := raw["partial"]; ok {
 		t.Error("successful JSON includes partial")
+	}
+}
+
+func TestEncodeJSONHardLinksHaveDistinctPhysicalTargetIDs(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	first, second := filepath.Join(home, "a.log"), filepath.Join(home, "b.log")
+	if err := os.WriteFile(first, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(first, second); err != nil {
+		t.Fatal(err)
+	}
+
+	r := &types.ScanResult{Worktrees: []types.DebrisInfo{
+		{Path: first, Category: types.CategoryAILogs},
+		{Path: second, Category: types.CategoryAILogs},
+	}}
+	out := EncodeJSON(FromResultJSON(r))
+	if len(out.Items) != 2 || out.Summary.PhysicalUnitCount != 2 {
+		t.Fatalf("items=%d physical_unit_count=%d; want 2 each", len(out.Items), out.Summary.PhysicalUnitCount)
+	}
+	if a, b := out.Items[0].PhysicalTargetID, out.Items[1].PhysicalTargetID; a != "target-1" || b != "target-2" {
+		t.Errorf("physical_target_ids = %q, %q; want target-1, target-2", a, b)
 	}
 }
 

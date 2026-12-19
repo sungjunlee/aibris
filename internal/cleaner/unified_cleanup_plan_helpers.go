@@ -8,6 +8,7 @@ import (
 )
 
 func buildCleanupPhysicalComponents(
+	paths *PathComparisons,
 	rows []CleanupPlanRow,
 	targets []CleanupPhysicalTarget,
 ) []CleanupPhysicalComponent {
@@ -35,7 +36,7 @@ func buildCleanupPhysicalComponents(
 		ownerKey := target.Key
 		for _, previousIndex := range ordered {
 			previous := targets[previousIndex]
-			if previous.Key == target.Key {
+			if previousIndex == targetIndex {
 				break
 			}
 			// A nested target is absorbed into an ancestor's component only
@@ -44,8 +45,8 @@ func buildCleanupPhysicalComponents(
 			// promoted to selected by a nested selected row, and it must
 			// never become the execution owner of that row; the nested target
 			// stays its own physical owner instead.
-			if PathContains(previous.Key, target.Key) &&
-				previous.PolicySelection != CleanupPlanUnselected {
+			if previous.PolicySelection != CleanupPlanUnselected &&
+				paths.StrictlyContains(previous.Key, target.Key) {
 				ownerKey = previous.OwnerKey
 				break
 			}
@@ -114,7 +115,7 @@ func buildCleanupPhysicalComponents(
 				rows[i].PolicySelection != CleanupPlanLocked {
 				code := CleanupPlanReasonOverlapsLockedTarget
 				description := "overlaps a hard-locked cleanup target"
-				if cleanupPlanRowContainsLockedTarget(
+				if paths.cleanupPlanRowContainsLockedTarget(
 					rows[i].CanonicalPath,
 					componentTargets,
 				) {
@@ -148,13 +149,13 @@ func aggregateCleanupPlanComponentSelection(
 	return CleanupPlanUnselected
 }
 
-func cleanupPlanRowContainsLockedTarget(
+func (paths *PathComparisons) cleanupPlanRowContainsLockedTarget(
 	rowPath string,
 	targets []*CleanupPhysicalTarget,
 ) bool {
 	for _, target := range targets {
 		if target.PolicySelection == CleanupPlanLocked &&
-			PathContains(rowPath, target.Key) {
+			paths.StrictlyContains(rowPath, target.Key) {
 			return true
 		}
 	}
@@ -239,7 +240,7 @@ func aggregateCleanupPlanSelection(candidates []CleanupPlanCandidate) CleanupPla
 	return selection
 }
 
-func cleanupPlanRepresentative(canonicalPath string, candidates []CleanupPlanCandidate) types.DebrisInfo {
+func (paths *PathComparisons) cleanupPlanRepresentative(candidates []CleanupPlanCandidate) types.DebrisInfo {
 	item := candidates[0].Item
 	hasActiveWorktree := isActiveWorktreeTarget(item)
 	// Exact canonical aliases remain distinct raw mutation paths. A direct
@@ -253,7 +254,7 @@ func cleanupPlanRepresentative(canonicalPath string, candidates []CleanupPlanCan
 		if candidate.Item.Size > rawSizes[rawPath] {
 			rawSizes[rawPath] = candidate.Item.Size
 		}
-		if PreferTargetForCanonical(candidate.Item, item, canonicalPath) {
+		if paths.preferCanonicalTarget(candidate.Item, item) {
 			item = candidate.Item
 		}
 	}

@@ -76,8 +76,16 @@ func buildOverlapSafetyComponent(
 		return component
 	}
 
+	stats := NewPathComparisons()
+	stats.seed(targetIdentity)
 	for _, entry := range entries {
-		relation, overlaps := canonicalOverlapRelation(targetIdentity.canonical, entry.identity.canonical)
+		stats.seed(entry.identity)
+		relation, overlaps := stats.relation(targetIdentity.canonical, entry.identity.canonical)
+		if stats.err != nil {
+			component.Refusal = overlapRefusal(OverlapSafetyAmbiguousIdentity, target.Path,
+				entry.item.Tool, entry.item.Path, stats.err.Error())
+			return component
+		}
 		if !overlaps {
 			continue
 		}

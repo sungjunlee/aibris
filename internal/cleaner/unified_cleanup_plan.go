@@ -169,6 +169,7 @@ func BuildUnifiedCleanupPlan(ctx context.Context, candidates []CleanupPlanCandid
 
 	rowKeys := make(map[string]bool, len(ordered))
 	generatedRowKeys := make(map[string]int, len(ordered))
+	paths := NewPathComparisons()
 	groupsByPath := make(map[string]*cleanupPlanTargetGroup, len(ordered))
 	for _, candidate := range ordered {
 		if err := ctx.Err(); err != nil {
@@ -177,7 +178,7 @@ func BuildUnifiedCleanupPlan(ctx context.Context, candidates []CleanupPlanCandid
 		if !validCleanupPlanSelection(candidate.Selection) {
 			return UnifiedCleanupPlan{}, fmt.Errorf("invalid cleanup plan selection %q", candidate.Selection)
 		}
-		path, ok := TargetPathKey(candidate.Item.Path)
+		path, ok := paths.TargetPathKey(candidate.Item.Path)
 		if !ok {
 			return UnifiedCleanupPlan{}, fmt.Errorf("cleanup plan row %q has no target path", candidate.RowKey)
 		}
@@ -190,6 +191,7 @@ func BuildUnifiedCleanupPlan(ctx context.Context, candidates []CleanupPlanCandid
 			return UnifiedCleanupPlan{}, fmt.Errorf("duplicate cleanup plan row key %q", candidate.RowKey)
 		}
 		rowKeys[candidate.RowKey] = true
+		path = paths.groupKey(path)
 		group := groupsByPath[path]
 		if group == nil {
 			group = &cleanupPlanTargetGroup{key: path}
@@ -215,7 +217,7 @@ func BuildUnifiedCleanupPlan(ctx context.Context, candidates []CleanupPlanCandid
 			return cleanupPlanCandidateStableKey(group.candidates[i]) < cleanupPlanCandidateStableKey(group.candidates[j])
 		})
 		selection := aggregateCleanupPlanSelection(group.candidates)
-		item := cleanupPlanRepresentative(key, group.candidates)
+		item := paths.cleanupPlanRepresentative(group.candidates)
 		target := CleanupPhysicalTarget{
 			Key:             key,
 			Item:            item,
@@ -238,7 +240,7 @@ func BuildUnifiedCleanupPlan(ctx context.Context, candidates []CleanupPlanCandid
 		targets = append(targets, target)
 	}
 
-	components := buildCleanupPhysicalComponents(rows, targets)
+	components := buildCleanupPhysicalComponents(paths, rows, targets)
 	sort.Slice(rows, func(i, j int) bool {
 		return cleanupPlanRowStableKey(rows[i]) < cleanupPlanRowStableKey(rows[j])
 	})

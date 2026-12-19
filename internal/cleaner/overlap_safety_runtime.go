@@ -189,6 +189,7 @@ func BuildCleanupOverlapComponents(
 	plan OverlapSafetyPlan,
 	logicalInputs []CleanupOverlapLogicalInput,
 ) []CleanupOverlapComponent {
+	paths := NewPathComparisons()
 	components := make([]CleanupOverlapComponent, 0, len(plan.Components))
 	for _, safety := range plan.Components {
 		component := CleanupOverlapComponent{
@@ -199,15 +200,19 @@ func BuildCleanupOverlapComponents(
 			Refusal:       safety.Refusal,
 		}
 		for _, input := range logicalInputs {
-			path, ok := TargetPathKey(input.Item.Path)
+			path, ok := paths.TargetPathKey(input.Item.Path)
 			if !ok {
 				continue
 			}
-			relation, overlaps := CleanupLogicalRelation(safety.CanonicalPath, path)
-			if match, matched := cleanupSafetyMatchForInput(safety.Matches, input.Item); matched &&
-				match.Relation == OverlapRelationAmbiguous {
-				relation = CleanupOverlapAmbiguous
-				overlaps = true
+			relation, overlaps := paths.LogicalRelation(safety.CanonicalPath, path)
+			if match, matched := cleanupSafetyMatchForInput(safety.Matches, input.Item); matched {
+				switch {
+				case match.Relation == OverlapRelationAmbiguous:
+					relation, overlaps = CleanupOverlapAmbiguous, true
+				case !overlaps && match.Relation == OverlapRelationExact:
+					// A hard-linked protecting entry still explains a refusal.
+					relation, overlaps = CleanupOverlapExact, true
+				}
 			}
 			if !overlaps {
 				continue

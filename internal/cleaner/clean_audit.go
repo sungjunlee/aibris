@@ -83,8 +83,9 @@ type CleanAuditReasonStat struct {
 }
 
 type AuditTargetSet struct {
-	keys  map[string]int
-	paths []string
+	comparisons *PathComparisons
+	keys        map[string]int
+	paths       []string
 }
 
 func LogicalInputsForAudit(
@@ -152,6 +153,7 @@ func auditComponentsForTargets(
 	if logicalInputs == nil {
 		logicalInputs = LogicalInputsForAudit(items, opts, protectedTargets, time.Now())
 	}
+	paths := NewPathComparisons()
 	owners := NormalizeTargets(targets)
 	components := make([]CleanupOverlapComponent, 0, len(owners))
 	for _, owner := range owners {
@@ -165,8 +167,8 @@ func auditComponentsForTargets(
 			Owner:         owner,
 		}
 		for _, input := range logicalInputs {
-			rowPath, rowOK := TargetPathKey(input.Item.Path)
-			relation, overlaps := CleanupLogicalRelation(path, rowPath)
+			rowPath, rowOK := paths.TargetPathKey(input.Item.Path)
+			relation, overlaps := paths.LogicalRelation(path, rowPath)
 			if !rowOK || !overlaps {
 				continue
 			}

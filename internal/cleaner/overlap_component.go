@@ -2,6 +2,7 @@ package cleaner
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -49,12 +50,22 @@ type CleanupOverlapComponent struct {
 }
 
 func CleanupLogicalRelation(ownerPath, rowPath string) (CleanupOverlapRelation, bool) {
-	switch {
-	case ownerPath == rowPath:
+	return NewPathComparisons().LogicalRelation(filepath.Clean(ownerPath), filepath.Clean(rowPath))
+}
+
+// LogicalRelation scopes evidence rows to mutation entries. Unlike the
+// safety relation, distinct hard links to one file do not overlap here.
+func (s *PathComparisons) LogicalRelation(ownerPath, rowPath string) (CleanupOverlapRelation, bool) {
+	relation, _ := s.relation(ownerPath, rowPath)
+	switch relation {
+	case OverlapRelationExact:
+		if !s.sameTarget(s.lookup(ownerPath), s.lookup(rowPath)) {
+			return "", false
+		}
 		return CleanupOverlapExact, true
-	case PathContains(ownerPath, rowPath):
+	case OverlapRelationAgentStateDescendant:
 		return CleanupOverlapDescendant, true
-	case PathContains(rowPath, ownerPath):
+	case OverlapRelationAgentStateAncestor:
 		return CleanupOverlapAncestor, true
 	default:
 		return "", false

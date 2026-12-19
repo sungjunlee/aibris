@@ -30,13 +30,14 @@ func ApplyPhysicalOwnerSafety(
 	targets []types.DebrisInfo,
 	includeActive bool,
 ) ([]types.DebrisInfo, map[string]EligibilityReason) {
+	paths := NewPathComparisons()
 	activeOwners := make(map[string]bool)
 	for _, item := range inventory {
 		if !isActiveWorktreeTarget(item) {
 			continue
 		}
-		if path, ok := TargetPathKey(item.Path); ok {
-			activeOwners[path] = true
+		if path, ok := paths.TargetPathKey(item.Path); ok {
+			activeOwners[paths.groupKey(path)] = true
 		}
 	}
 
@@ -46,8 +47,8 @@ func ApplyPhysicalOwnerSafety(
 			if item.Category != types.CategoryWorktree {
 				continue
 			}
-			path, ok := TargetPathKey(item.Path)
-			if ok && activeOwners[path] {
+			path, ok := paths.TargetPathKey(item.Path)
+			if ok && len(activeOwners) > 0 && activeOwners[paths.groupKey(path)] {
 				protections[PhysicalOwnerItemKey(item)] = EligibilityReasonActiveWorktree
 			}
 		}
@@ -59,8 +60,8 @@ func ApplyPhysicalOwnerSafety(
 			filtered = append(filtered, target)
 			continue
 		}
-		path, ok := TargetPathKey(target.Path)
-		if !ok || !activeOwners[path] {
+		path, ok := paths.TargetPathKey(target.Path)
+		if !ok || len(activeOwners) == 0 || !activeOwners[paths.groupKey(path)] {
 			filtered = append(filtered, target)
 			continue
 		}
@@ -99,12 +100,14 @@ func PhysicalInventory(items []types.DebrisInfo) []types.DebrisInfo {
 }
 
 func NormalizeTargets(targets []types.DebrisInfo) []types.DebrisInfo {
+	paths := NewPathComparisons()
 	byPath := make(map[string]normalizedTarget, len(targets))
 	for i, target := range targets {
-		path, ok := TargetPathKey(target.Path)
+		path, ok := paths.TargetPathKey(target.Path)
 		if !ok {
 			continue
 		}
+		path = paths.groupKey(path)
 		candidate := normalizedTarget{
 			item:     target,
 			path:     path,
@@ -126,7 +129,7 @@ func NormalizeTargets(targets []types.DebrisInfo) []types.DebrisInfo {
 		}
 		hasActiveWorktree := isActiveWorktreeTarget(existing.item) ||
 			isActiveWorktreeTarget(candidate.item)
-		if PreferTargetForCanonical(candidate.item, existing.item, path) {
+		if paths.preferCanonicalTarget(candidate.item, existing.item) {
 			existing.item = candidate.item
 		}
 		if hasActiveWorktree && existing.item.Category == types.CategoryWorktree {
@@ -159,7 +162,7 @@ func NormalizeTargets(targets []types.DebrisInfo) []types.DebrisInfo {
 	for _, candidate := range candidates {
 		nested := false
 		for _, parent := range kept {
-			if PathContains(parent.path, candidate.path) {
+			if paths.StrictlyContains(parent.path, candidate.path) {
 				nested = true
 				break
 			}
@@ -198,14 +201,17 @@ func TargetRawPathKey(path string) string {
 	return filepath.Clean(strings.TrimSpace(path))
 }
 
-func PreferTargetForCanonical(left, right types.DebrisInfo, canonicalPath string) bool {
+func (paths *PathComparisons) preferCanonicalTarget(left, right types.DebrisInfo) bool {
+	// Each direct alias may have its own canonical spelling.
+	leftPath, _ := paths.TargetPathKey(left.Path)
+	rightPath, _ := paths.TargetPathKey(right.Path)
 	leftIsSymlink := TargetPathIsSymlink(left.Path)
 	rightIsSymlink := TargetPathIsSymlink(right.Path)
 	if leftIsSymlink != rightIsSymlink {
 		return !leftIsSymlink
 	}
-	leftIsCanonical := TargetRawPathKey(left.Path) == canonicalPath
-	rightIsCanonical := TargetRawPathKey(right.Path) == canonicalPath
+	leftIsCanonical := TargetRawPathKey(left.Path) == leftPath
+	rightIsCanonical := TargetRawPathKey(right.Path) == rightPath
 	if leftIsCanonical != rightIsCanonical {
 		return leftIsCanonical
 	}

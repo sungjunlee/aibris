@@ -4,9 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
-	"runtime"
-	"strings"
 
 	"github.com/sungjunlee/aibris/internal/adapter"
 	"github.com/sungjunlee/aibris/internal/types"
@@ -172,17 +169,4 @@ func BuildOverlapSafetyPlan(
 		plan.Components = append(plan.Components, component)
 	}
 	return plan, nil
-}
-
-func PathContains(parent, child string) bool {
-	// Normalize paths for comparison on Windows (case-insensitive)
-	if runtime.GOOS == "windows" {
-		parent = strings.ToLower(filepath.Clean(parent))
-		child = strings.ToLower(filepath.Clean(child))
-	}
-	rel, err := filepath.Rel(parent, child)
-	if err != nil || rel == "." || rel == ".." || filepath.IsAbs(rel) {
-		return false
-	}
-	return !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

@@ -146,7 +146,7 @@ func relationForAuditRow(row AuditRow, owner types.DebrisInfo) string {
 	}
 	ownerPath, ownerOK := cleaner.TargetPathKey(owner.Path)
 	rowPath, rowOK := cleaner.TargetPathKey(row.Item.Path)
-	if ownerOK && rowOK && ownerPath == rowPath {
+	if ownerOK && rowOK && cleaner.NewPathComparisons().Equal(ownerPath, rowPath) {
 		return RelationExact
 	}
 	return RelationNested
@@ -156,15 +156,16 @@ func relationForInventoryItem(item types.DebrisInfo, component *SnapshotComponen
 	ownerPath, ownerOK := cleaner.TargetPathKey(component.Owner.Path)
 	itemPath, itemOK := cleaner.TargetPathKey(item.Path)
 	if ownerOK && itemOK {
-		switch {
-		case ownerPath == itemPath:
+		relation, _ := cleaner.CleanupLogicalRelation(ownerPath, itemPath)
+		switch relation {
+		case cleaner.CleanupOverlapExact:
 			if len(component.Rows) == 0 {
 				return RelationOwner
 			}
 			return RelationExact
-		case cleaner.PathContains(itemPath, ownerPath):
+		case cleaner.CleanupOverlapAncestor:
 			return RelationAncestor
-		case cleaner.PathContains(ownerPath, itemPath):
+		case cleaner.CleanupOverlapDescendant:
 			return RelationNested
 		}
 	}
