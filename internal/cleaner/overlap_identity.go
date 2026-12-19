@@ -62,88 +62,167 @@ func overlapSpellingsEqual(a, b, platform string) bool {
 	if a == b {
 		return true
 	}
+	left, right := overlapPath{path: a}, overlapPath{path: b}
+	return left.sameSpelling(&right, platform)
+}
+
+// PathComparisons caches path resolution and identity for one planning or
+// reporting pass. Compare cleaned paths (such as TargetPathKey results).
+// Never reuse it across revalidation or mutation boundaries.
+type PathComparisons struct {
+	keys            map[string]string
+	representatives []*overlapPath
+	paths           map[string]*overlapPath
+	err             error
+}
+
+type overlapPath struct {
+	path     string
+	info     os.FileInfo
+	parent   *overlapPath
+	foldable string
+	group    string
+}
+
+func NewPathComparisons() *PathComparisons {
+	return &PathComparisons{paths: make(map[string]*overlapPath)}
+}
+
+func (s *PathComparisons) TargetPathKey(raw string) (string, bool) {
+	if key, ok := s.keys[raw]; ok {
+		return key, key != ""
+	}
+	if s.keys == nil {
+		s.keys = make(map[string]string)
+	}
+	key, ok := TargetPathKey(raw)
+	s.keys[raw] = key
+	return key, ok
+}
+
+// groupKey assigns one canonical spelling to all aliases in a target set.
+// Keep this separate from TargetPathKey so raw mutation paths stay intact.
+func (s *PathComparisons) groupKey(path string) string {
+	p := s.lookup(path)
+	if p.group != "" {
+		return p.group
+	}
+	for _, existing := range s.representatives {
+		if existing.equal(p) {
+			p.group = existing.path
+			return p.group
+		}
+	}
+	p.group = path
+	s.representatives = append(s.representatives, p)
+	return path
+}
+
+func (s *PathComparisons) seed(identity canonicalPathIdentity) {
+	s.paths[identity.canonical] = &overlapPath{path: identity.canonical, info: identity.info}
+}
+
+func (s *PathComparisons) lookup(path string) *overlapPath {
+	if p := s.paths[path]; p != nil {
+		return p
+	}
+	p := &overlapPath{path: path}
+	if filepath.IsAbs(path) {
+		info, err := os.Stat(path)
+		if err != nil && !errors.Is(err, os.ErrNotExist) && s.err == nil {
+			s.err = err
+		}
+		p.info = info
+	}
+	s.paths[path] = p
+	return p
+}
+
+func (p *overlapPath) spelling() string {
+	if p.foldable == "" && utf8.ValidString(p.path) {
+		p.foldable = canonicalDecomposition(p.path)
+	}
+	return p.foldable
+}
+
+func (p *overlapPath) equal(other *overlapPath) bool {
+	if p == other || p.path == other.path {
+		return true
+	}
+	if p.info != nil && other.info != nil {
+		return os.SameFile(p.info, other.info)
+	}
+	return p.sameSpelling(other, runtime.GOOS)
+}
+
+func (p *overlapPath) sameSpelling(other *overlapPath, platform string) bool {
 	if platform != "darwin" && platform != "windows" {
 		return false
 	}
-	if !utf8.ValidString(a) || !utf8.ValidString(b) {
-		return false
-	}
-	return strings.EqualFold(canonicalDecomposition(a), canonicalDecomposition(b))
+	left := p.spelling()
+	return left != "" && strings.EqualFold(left, other.spelling())
 }
 
-// Keep stat results local to a comparison or plan. Revalidation must never
-// reuse filesystem evidence from a previous plan.
-type overlapStats struct {
-	files map[string]os.FileInfo
-	err   error
-}
-
-func newOverlapStats() *overlapStats {
-	return &overlapStats{files: make(map[string]os.FileInfo)}
-}
-
-func (s *overlapStats) stat(path string) os.FileInfo {
-	if info, ok := s.files[path]; ok {
-		return info
-	}
-	info, err := os.Stat(path)
-	if err != nil && !errors.Is(err, os.ErrNotExist) && s.err == nil {
-		s.err = err
-	}
-	s.files[path] = info
-	return info
-}
-
-func (s *overlapStats) equal(a, b string) bool {
-	if a == b {
-		return true
-	}
-	if filepath.IsAbs(a) && filepath.IsAbs(b) {
-		left, right := s.stat(a), s.stat(b)
-		if left != nil && right != nil {
-			return os.SameFile(left, right)
-		}
-	}
-	return pathsEqualForIdentity(a, b)
-}
-
-// Compare only the prospective owner to each ancestor. A shared ancestor
-// of two siblings is not evidence of containment.
-func (s *overlapStats) contains(parent, child string) bool {
+// Cache the ancestor walk as well as the stats. An alias can have a
+// different depth, so stopping at the owner's lexical depth is unsafe.
+func (s *PathComparisons) contains(parent, child *overlapPath) bool {
 	for {
-		next := filepath.Dir(child)
-		if next == child || child == ".." {
-			return false
+		if child.parent == nil {
+			next := filepath.Dir(child.path)
+			if next == child.path || child.path == ".." {
+				return false
+			}
+			child.parent = s.lookup(next)
 		}
-		if s.equal(parent, next) {
+		child = child.parent
+		if parent.equal(child) {
 			return true
 		}
-		child = next
 	}
+}
+
+func (s *PathComparisons) Equal(a, b string) bool {
+	return a == b || s.lookup(a).equal(s.lookup(b))
+}
+
+// EqualOrContains includes exact aliases of the owner.
+func (s *PathComparisons) EqualOrContains(parent, child string) bool {
+	if parent == child {
+		return true
+	}
+	a, b := s.lookup(parent), s.lookup(child)
+	return a.equal(b) || s.contains(a, b)
 }
 
 // PathContains reports strict containment, excluding aliases of the parent.
 func PathContains(parent, child string) bool {
-	return newOverlapStats().strictlyContains(filepath.Clean(parent), filepath.Clean(child))
+	return NewPathComparisons().StrictlyContains(filepath.Clean(parent), filepath.Clean(child))
 }
 
-func (s *overlapStats) strictlyContains(parent, child string) bool {
-	return !s.equal(parent, child) && s.contains(parent, child)
+func (s *PathComparisons) StrictlyContains(parent, child string) bool {
+	if parent == child {
+		return false
+	}
+	a, b := s.lookup(parent), s.lookup(child)
+	return !a.equal(b) && s.contains(a, b)
 }
 
 func canonicalOverlapRelation(target, agentState string) (OverlapSafetyRelation, bool) {
-	stats := newOverlapStats()
-	return stats.relation(filepath.Clean(target), filepath.Clean(agentState))
+	return NewPathComparisons().relation(filepath.Clean(target), filepath.Clean(agentState))
 }
 
-func (s *overlapStats) relation(target, agentState string) (OverlapSafetyRelation, bool) {
-	if s.equal(target, agentState) {
+func (s *PathComparisons) relation(target, agentState string) (OverlapSafetyRelation, bool) {
+	if target == agentState {
 		return OverlapRelationExact, true
 	}
-	if s.contains(agentState, target) {
+	a, b := s.lookup(target), s.lookup(agentState)
+	if a.equal(b) {
+		return OverlapRelationExact, true
+	}
+	if s.contains(b, a) {
 		return OverlapRelationAgentStateAncestor, true
 	}
-	if s.contains(target, agentState) {
+	if s.contains(a, b) {
 		return OverlapRelationAgentStateDescendant, true
 	}
 	return "", false
@@ -158,7 +237,7 @@ func ambiguousAgentStateMayOverlap(
 		return false, nil
 	}
 
-	stats := newOverlapStats()
+	stats := NewPathComparisons()
 	for _, targetPath := range []string{target.raw, target.canonical} {
 		if _, overlaps := stats.relation(targetPath, rawAgentState); overlaps {
 			return true, nil

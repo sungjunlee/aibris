@@ -10,7 +10,7 @@ import (
 )
 
 func NewAuditTargetSet(targets []types.DebrisInfo) *AuditTargetSet {
-	set := &AuditTargetSet{keys: make(map[string]int, len(targets))}
+	set := &AuditTargetSet{comparisons: NewPathComparisons(), keys: make(map[string]int, len(targets))}
 	seenPaths := make(map[string]bool, len(targets))
 	for _, target := range targets {
 		set.keys[AuditItemKey(target)]++
@@ -41,13 +41,13 @@ func (s *AuditTargetSet) ExclusionReason(item types.DebrisInfo) CleanAuditReason
 		return CleanReasonMissingPath
 	}
 	for _, targetPath := range s.paths {
-		if targetPath == path {
+		relation, _ := s.comparisons.LogicalRelation(targetPath, path)
+		switch relation {
+		case CleanupOverlapExact:
 			return CleanReasonDuplicatePath
-		}
-		if PathContains(targetPath, path) {
+		case CleanupOverlapDescendant:
 			return CleanReasonNestedTarget
-		}
-		if PathContains(path, targetPath) {
+		case CleanupOverlapAncestor:
 			return CleanReasonOverlapTarget
 		}
 	}

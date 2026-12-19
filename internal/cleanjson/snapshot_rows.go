@@ -14,6 +14,7 @@ import (
 // remaining exclusive share. A fully covered owner deterministically receives
 // zero bytes while retaining its decision and action identity.
 func AssignAccountingBytes(components []SnapshotComponent) {
+	paths := cleaner.NewPathComparisons()
 	parents := make([]int, len(components))
 	children := make([][]int, len(components))
 	for i := range parents {
@@ -22,7 +23,7 @@ func AssignAccountingBytes(components []SnapshotComponent) {
 	for child := range components {
 		parentDepth := -1
 		for candidate := range components {
-			if candidate == child || !cleaner.PathContains(components[candidate].Key, components[child].Key) {
+			if candidate == child || !paths.StrictlyContains(components[candidate].Key, components[child].Key) {
 				continue
 			}
 			depth := cleaner.TargetPathDepth(components[candidate].Key)

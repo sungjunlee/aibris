@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sungjunlee/aibris/internal/testutil"
 	"github.com/sungjunlee/aibris/internal/types"
+	"github.com/sungjunlee/aibris/internal/worktree"
 )
 
 func TestStripEstimateFailsClosedOnGetwdError(t *testing.T) {
@@ -63,4 +65,40 @@ func stripCWDTestFixture(t *testing.T) ([]types.DebrisInfo, string) {
 		StrippablePaths: []string{subtree},
 	}}
 	return items, base
+}
+
+func TestCWDGuardsExactAlias(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	owner := filepath.Join(home, "Café")
+	if err := os.Mkdir(owner, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"café", "Cafe\u0301", "link"} {
+		alias := filepath.Join(home, name)
+		if name == "link" {
+			if err := os.Symlink(owner, alias); err != nil {
+				t.Log(err)
+				continue
+			}
+		} else if err := os.MkdirAll(alias, 0700); err != nil {
+			t.Fatal(err)
+		}
+		a, err := os.Stat(owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.Stat(alias)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := os.SameFile(a, b)
+		if pathContainsCWD(owner, alias) != want || worktree.GuidedCodexWorktreeContainsCWD(owner, alias) != want {
+			t.Errorf("cwd guards for %q disagree with SameFile = %v", alias, want)
+		}
+		ids := physicalTargetIDs([]types.DebrisInfo{{Path: owner}, {Path: alias}})
+		if (ids[0] == ids[1]) != want {
+			t.Errorf("physical target IDs = %v, alias = %v", ids, want)
+		}
+	}
 }

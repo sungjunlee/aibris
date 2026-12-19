@@ -23,6 +23,7 @@ func mergeGuidedPreviewWithClassicTargets(guided, classic []types.DebrisInfo) ([
 		}
 	}
 
+	paths := cleaner.NewPathComparisons()
 	classicTargets := make([]types.DebrisInfo, 0, len(classic))
 	for _, target := range classic {
 		path, ok := cleaner.TargetPathKey(target.Path)
@@ -31,7 +32,7 @@ func mergeGuidedPreviewWithClassicTargets(guided, classic []types.DebrisInfo) ([
 		}
 		overlapsGuided := false
 		for _, guidedPath := range guidedPaths {
-			if path == guidedPath || cleaner.PathContains(guidedPath, path) || cleaner.PathContains(path, guidedPath) {
+			if _, overlaps := paths.LogicalRelation(guidedPath, path); overlaps {
 				overlapsGuided = true
 				break
 			}

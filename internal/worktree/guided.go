@@ -486,7 +486,7 @@ func GuidedCodexWorktreeContainsCWD(worktreePath, cwd string) bool {
 	if !ok {
 		return false
 	}
-	return worktree == current || cleaner.PathContains(worktree, current)
+	return cleaner.NewPathComparisons().EqualOrContains(worktree, current)
 }
 
 func applyProtectPathToGuidedState(state *GuidedCleanState, matcher *exclude.Matcher) {

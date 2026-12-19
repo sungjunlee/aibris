@@ -113,5 +113,5 @@ func pathContainsCWD(path, cwd string) bool {
 	if !ok {
 		return false
 	}
-	return parent == current || cleaner.PathContains(parent, current)
+	return cleaner.NewPathComparisons().EqualOrContains(parent, current)
 }

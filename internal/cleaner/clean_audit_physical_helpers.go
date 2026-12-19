@@ -22,6 +22,7 @@ func auditPhysicalComponentsWithLogicalInputs(
 	planned []CleanupOverlapComponent,
 	logicalInputs []CleanupOverlapLogicalInput,
 ) ([]CleanupOverlapComponent, map[int]bool) {
+	paths := NewPathComparisons()
 	components := append([]CleanupOverlapComponent(nil), planned...)
 	attached := make(map[int]bool, len(items))
 	for i, item := range items {
@@ -44,7 +45,7 @@ func auditPhysicalComponentsWithLogicalInputs(
 			continue
 		}
 		for _, component := range planned {
-			if _, overlaps := CleanupLogicalRelation(component.CanonicalPath, path); overlaps {
+			if _, overlaps := paths.LogicalRelation(component.CanonicalPath, path); overlaps {
 				attached[i] = true
 				break
 			}
@@ -81,8 +82,8 @@ func auditPhysicalComponentsWithLogicalInputs(
 			Owner:         owner,
 		}
 		for i, input := range remaining {
-			rowPath, rowOK := TargetPathKey(input.Item.Path)
-			relation, overlaps := CleanupLogicalRelation(path, rowPath)
+			rowPath, rowOK := paths.TargetPathKey(input.Item.Path)
+			relation, overlaps := paths.LogicalRelation(path, rowPath)
 			if !rowOK || !overlaps {
 				continue
 			}

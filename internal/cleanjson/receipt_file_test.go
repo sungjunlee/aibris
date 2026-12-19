@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sungjunlee/aibris/internal/testutil"
 	"github.com/sungjunlee/aibris/internal/types"
 )
 
@@ -207,5 +208,22 @@ func TestReceiptSinkWriteStaysInBoundParentAfterRetarget(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(otherParent, "receipt.json")); !os.IsNotExist(err) {
 		t.Fatalf("receipt followed the retargeted parent symlink: %v", err)
+	}
+}
+
+func TestRejectReceiptSinkExactAlias(t *testing.T) {
+	root := t.TempDir()
+	testutil.SetHome(t, root)
+	target := filepath.Join(root, "log")
+	sink := filepath.Join(root, "receipt.json")
+	if err := os.WriteFile(target, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// These paths remain distinct after EvalSymlinks even on Linux.
+	if err := os.Link(target, sink); err != nil {
+		t.Skipf("hard links unavailable: %v", err)
+	}
+	if err := RejectReceiptSinkOverlap(sink, []types.DebrisInfo{{Path: target}}); err == nil {
+		t.Fatal("accepted a receipt sink that aliases the target")
 	}
 }

@@ -100,28 +100,29 @@ func ItemReason(w types.DebrisInfo) string {
 }
 
 func physicalTargetIDs(items []types.DebrisInfo) []string {
+	paths := cleaner.NewPathComparisons()
 	units := cleaner.PhysicalInventory(items)
 	ids := make([]string, len(items))
 	for i, item := range items {
-		ids[i] = fmt.Sprintf("target-%d", physicalUnitIndex(item, units)+1)
+		ids[i] = fmt.Sprintf("target-%d", physicalUnitIndex(paths, item, units)+1)
 	}
 	return ids
 }
 
-func physicalUnitIndex(item types.DebrisInfo, units []types.DebrisInfo) int {
-	itemPath, itemOK := cleaner.TargetPathKey(item.Path)
+func physicalUnitIndex(paths *cleaner.PathComparisons, item types.DebrisInfo, units []types.DebrisInfo) int {
+	itemPath, itemOK := paths.TargetPathKey(item.Path)
 	for i, unit := range units {
-		if physicalUnitOwns(unit, item, itemPath, itemOK) {
+		if physicalUnitOwns(paths, unit, item, itemPath, itemOK) {
 			return i
 		}
 	}
 	return len(units)
 }
 
-func physicalUnitOwns(unit, item types.DebrisInfo, itemPath string, itemOK bool) bool {
-	unitPath, unitOK := cleaner.TargetPathKey(unit.Path)
+func physicalUnitOwns(paths *cleaner.PathComparisons, unit, item types.DebrisInfo, itemPath string, itemOK bool) bool {
+	unitPath, unitOK := paths.TargetPathKey(unit.Path)
 	if unitOK && itemOK {
-		return unitPath == itemPath || cleaner.PathContains(unitPath, itemPath)
+		return paths.EqualOrContains(unitPath, itemPath)
 	}
 	return unit.Path == item.Path && unit.ID == item.ID
 }

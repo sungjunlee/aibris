@@ -2,6 +2,7 @@ package cleaner
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -49,7 +50,11 @@ type CleanupOverlapComponent struct {
 }
 
 func CleanupLogicalRelation(ownerPath, rowPath string) (CleanupOverlapRelation, bool) {
-	relation, _ := canonicalOverlapRelation(ownerPath, rowPath)
+	return NewPathComparisons().LogicalRelation(filepath.Clean(ownerPath), filepath.Clean(rowPath))
+}
+
+func (s *PathComparisons) LogicalRelation(ownerPath, rowPath string) (CleanupOverlapRelation, bool) {
+	relation, _ := s.relation(ownerPath, rowPath)
 	switch relation {
 	case OverlapRelationExact:
 		return CleanupOverlapExact, true

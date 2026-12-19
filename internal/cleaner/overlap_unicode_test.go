@@ -37,6 +37,9 @@ func TestOverlapMissingPaths(t *testing.T) {
 	parent := filepath.Join(home, "Library", "café")
 	alias := filepath.Join(home, "library", "cafe\u0301")
 	want := runtime.GOOS == "darwin" || runtime.GOOS == "windows"
+	if got := NewPathComparisons().EqualOrContains(parent, alias); got != want {
+		t.Errorf("inclusive missing alias = %v, want %v", got, want)
+	}
 	if PathContains(parent, alias) || PathContains(parent, filepath.Join(alias, "child")) != want {
 		t.Errorf("missing path alias containment should be %v, excluding equality", want)
 	}
@@ -77,6 +80,11 @@ func TestOverlapUnicodeIdentity(t *testing.T) {
 			if PathContains(first, second) || PathContains(first, child) != alias {
 				t.Fatalf("strict containment disagrees with SameFile = %v", alias)
 			}
+			paths := NewPathComparisons()
+			if paths.EqualOrContains(first, second) != alias || paths.EqualOrContains(first, child) != alias {
+				t.Fatalf("inclusive containment disagrees with SameFile = %v", alias)
+			}
+			checkAliasTargets(t, first, second, alias)
 			for _, check := range []struct {
 				target, state string
 				relation      OverlapSafetyRelation
@@ -108,4 +116,81 @@ func checkOverlapRefusal(t *testing.T, target, state string, alias bool, reason 
 	if (refusal != nil) != alias || refusal != nil && refusal.Reason != reason {
 		t.Errorf("%s: refusal = %v; alias = %v", reason, refusal, alias)
 	}
+}
+
+func checkAliasTargets(t *testing.T, first, second string, alias bool) {
+	t.Helper()
+	owner := types.DebrisInfo{Path: first, Category: types.CategoryWorktree, Status: types.WorktreeOrphaned, Size: 10}
+	other := types.DebrisInfo{Path: second, Category: types.CategoryWorktree, Status: types.WorktreeActive, Size: 20}
+	wantCount := 2
+	wantReason := CleanReasonMissingPath
+	if alias {
+		wantCount = 1
+		wantReason = CleanReasonDuplicatePath
+	}
+	for _, items := range [][]types.DebrisInfo{{owner, other}, {other, owner}} {
+		got := NormalizeTargets(items)
+		if len(got) != wantCount || alias && got[0].Status != types.WorktreeActive {
+			t.Fatalf("normalized targets = %+v, alias = %v", got, alias)
+		}
+		filtered, _ := ApplyPhysicalOwnerSafety(items, []types.DebrisInfo{owner}, false)
+		if (len(filtered) == 0) != alias {
+			t.Errorf("active worktree protection disagrees with alias = %v", alias)
+		}
+	}
+	if got := NewAuditTargetSet([]types.DebrisInfo{owner}).ExclusionReason(other); got != wantReason {
+		t.Errorf("audit reason = %q, want %q", got, wantReason)
+	}
+	plan, err := BuildUnifiedCleanupPlan(t.Context(), []CleanupPlanCandidate{
+		{Item: owner, Selection: CleanupPlanSelected},
+		{Item: other, Selection: CleanupPlanLocked},
+	}, CleanupPlanEvidence{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Targets) != wantCount || len(plan.Components) != wantCount || len(plan.SelectedPhysicalTargets()) != wantCount-1 {
+		t.Fatalf("unexpected physical grouping for alias = %v: %+v", alias, plan.Components)
+	}
+	if alias && plan.Rows[0].Relation != CleanupPlanRelationExact && plan.Rows[1].Relation != CleanupPlanRelationExact {
+		t.Error("expected an exact alias row")
+	}
+}
+
+func TestOverlapDifferentDepthAlias(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	owner := makeOverlapTestDir(t, filepath.Join(home, "outer", "deep", "owner"))
+	link := filepath.Join(home, "short")
+	if err := os.Symlink(owner, link); err != nil {
+		t.Skip(err)
+	}
+	if !NewPathComparisons().StrictlyContains(owner, filepath.Join(link, "missing")) {
+		t.Fatal("missed alias above the owner's lexical depth")
+	}
+}
+
+func BenchmarkOverlapComparisons(b *testing.B) {
+	home := b.TempDir()
+	testutil.SetHome(b, home)
+	a := filepath.Join(home, "a", "b", "c", "d", "owner")
+	z := filepath.Join(home, "a", "b", "c", "d", "other")
+	for _, path := range []string{a, z} {
+		if err := os.MkdirAll(path, 0700); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.Run("logical", func(b *testing.B) {
+		paths := NewPathComparisons()
+		b.ReportAllocs()
+		for b.Loop() {
+			paths.LogicalRelation(a, z)
+		}
+	})
+	b.Run("strict", func(b *testing.B) {
+		paths := NewPathComparisons()
+		b.ReportAllocs()
+		for b.Loop() {
+			paths.StrictlyContains(a, z)
+		}
+	})
 }
